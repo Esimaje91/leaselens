@@ -1,0 +1,56 @@
+"""Application configuration loaded from environment variables and an optional .env file.
+
+All settings use the ``LEASELENS_`` prefix, e.g. ``LEASELENS_LOG_LEVEL=DEBUG``.
+Fields are added here only when a phase actually uses them.
+"""
+
+from enum import StrEnum
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
+
+
+class Environment(StrEnum):
+    """Deployment environment the application is running in."""
+
+    LOCAL = "local"
+    TEST = "test"
+    PRODUCTION = "production"
+
+
+class Settings(BaseSettings):
+    """Validated application settings.
+
+    Precedence (highest first): explicit init kwargs > environment variables > .env file > defaults.
+    """
+
+    model_config = SettingsConfigDict(
+        env_prefix="LEASELENS_",
+        env_file=".env",
+        env_file_encoding="utf-8",
+        # .env may later hold variables for other tools (e.g. docker compose); don't reject them.
+        extra="ignore",
+    )
+
+    app_name: str = "LeaseLens"
+    environment: Environment = Environment.LOCAL
+    log_level: LogLevel = "INFO"
+    api_prefix: str = Field(default="/api/v1", pattern=r"^/[A-Za-z0-9/_-]*[A-Za-z0-9_-]$")
+    # Parsed from JSON in env vars, e.g. LEASELENS_CORS_ORIGINS='["http://localhost:5173"]'
+    cors_origins: list[str] = Field(default_factory=list)
+
+    @field_validator("log_level", mode="before")
+    @classmethod
+    def _normalise_log_level(cls, value: object) -> object:
+        """Accept ``debug`` as well as ``DEBUG``; anything else is validated by the Literal."""
+        return value.upper() if isinstance(value, str) else value
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Return the process-wide settings, read once from the environment."""
+    return Settings()
