@@ -12,10 +12,12 @@ from fastapi import APIRouter, File, Query, Request, Response, UploadFile, statu
 from leaselens.api.dependencies import DocumentServiceDep, SettingsDep
 from leaselens.api.uploads import read_upload, safe_display_name
 from leaselens.core.config import Settings
-from leaselens.db.models import Document, Page
-from leaselens.ingestion.models import ExtractedDocument
+from leaselens.db.models import Chunk, Document, Page
+from leaselens.ingestion.models import ChunkKind, ExtractedDocument
 from leaselens.ingestion.validation import UploadLimits
 from leaselens.schemas.documents import (
+    ChunkList,
+    ChunkResponse,
     DocumentDetail,
     DocumentList,
     DocumentSummary,
@@ -99,6 +101,21 @@ def get_document(document_id: uuid.UUID, service: DocumentServiceDep) -> Documen
     )
 
 
+@router.get(
+    "/{document_id}/chunks",
+    response_model=ChunkList,
+    responses=_NOT_FOUND,
+    summary="Get a document's clause chunks, in reading order",
+)
+def list_chunks(document_id: uuid.UUID, service: DocumentServiceDep) -> ChunkList:
+    document, chunks = service.list_chunks(document_id)
+    return ChunkList(
+        document_id=document.id,
+        chunker_version=document.chunker_version,
+        items=[_chunk(c) for c in chunks],
+    )
+
+
 @router.delete(
     "/{document_id}",
     status_code=status.HTTP_204_NO_CONTENT,
@@ -141,7 +158,25 @@ def _to_summary(document: Document) -> DocumentSummary:
         page_count=document.page_count,
         total_characters=document.total_characters,
         warnings=[ExtractionWarningResponse.model_validate(w) for w in document.warnings],
+        chunker_version=document.chunker_version,
         created_at=document.created_at,
+    )
+
+
+def _chunk(chunk: Chunk) -> ChunkResponse:
+    return ChunkResponse(
+        index=chunk.chunk_index,
+        kind=ChunkKind(chunk.kind),
+        section_number=chunk.section_number,
+        section_title=chunk.section_title,
+        part=chunk.part,
+        part_count=chunk.part_count,
+        page_start=chunk.page_start,
+        start_offset=chunk.start_offset,
+        page_end=chunk.page_end,
+        end_offset=chunk.end_offset,
+        char_count=len(chunk.text),
+        text=chunk.text,
     )
 
 

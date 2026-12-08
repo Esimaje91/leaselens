@@ -2,17 +2,21 @@
 
 Text is kept as faithful to the document as possible, because later phases quote it back to the
 user as citations. Normalisation only fixes encoding artefacts and whitespace. It never rewrites
-words. Removing repeated headers and footers and joining hyphenated words are chunking concerns,
-handled in Phase 2.
+words. Removing repeated headers and footers is a chunking concern (see ``chunking.py``).
+
+Page text is built line by line from MuPDF's layout output, so every ``TextLine`` knows its exact
+character offset in the page text. That is what makes chunk citations precise.
 """
 
 import re
 from collections.abc import Sequence
+from itertools import takewhile
+from typing import Any
 
 import pymupdf
 
 from leaselens.ingestion.errors import ExtractionError
-from leaselens.ingestion.models import ExtractedPage, ExtractionWarning, WarningCode
+from leaselens.ingestion.models import ExtractedPage, ExtractionWarning, TextLine, WarningCode
 
 # MuPDF's default text flags *preserve* ligature glyphs (e.g. U+FB01 'fi');
 # clear that bit so they expand to plain letters.
@@ -59,16 +63,65 @@ def extract_pages(document: pymupdf.Document) -> tuple[ExtractedPage, ...]:
         page_number = index + 1
         try:
             page: pymupdf.Page = document.load_page(index)
-            raw_text = page.get_text("text", flags=EXTRACTION_FLAGS)
+            layout = page.get_text("dict", flags=EXTRACTION_FLAGS)
             image_count = len(page.get_images())
         except RuntimeError as exc:  # MuPDF raises RuntimeError subclasses for low-level failures
             raise ExtractionError(f"Failed to extract text from page {page_number}.") from exc
+        text, lines = build_page_text(layout)
         pages.append(
             ExtractedPage(
-                page_number=page_number, text=normalise_text(raw_text), image_count=image_count
+                page_number=page_number,
+                text=text,
+                image_count=image_count,
+                lines=lines,
+                height=float(page.rect.height),
             )
         )
     return tuple(pages)
+
+
+def build_page_text(layout: dict[str, Any]) -> tuple[str, tuple[TextLine, ...]]:
+    """Turn MuPDF's ``get_text("dict")`` output into page text plus per-line layout.
+
+    Each non-empty visual line is normalised and joined with "\n". Empty lines are dropped.
+    """
+    lines: list[TextLine] = []
+    offset = 0
+    for block in layout.get("blocks", []):
+        if block.get("type") != 0:  # 0 = text block; 1 = image block
+            continue
+        for raw_line in block.get("lines", []):
+            spans: list[dict[str, Any]] = [s for s in raw_line.get("spans", []) if s.get("text")]
+            text = normalise_text("".join(s["text"] for s in spans))
+            if not text:
+                continue
+            visible = [s for s in spans if s["text"].strip()]
+            leading_bold = takewhile(lambda s: _is_bold(s) or not s["text"].strip(), spans)
+            x0, y0, _, y1 = raw_line["bbox"]
+            lines.append(
+                TextLine(
+                    text=text,
+                    start=offset,
+                    bold=all(_is_bold(s) for s in visible),
+                    bold_prefix=normalise_text("".join(s["text"] for s in leading_bold)),
+                    font_size=max(float(s["size"]) for s in visible),
+                    x0=float(x0),
+                    y0=float(y0),
+                    y1=float(y1),
+                )
+            )
+            offset += len(text) + 1  # +1 for the "\n" separator
+    return "\n".join(line.text for line in lines), tuple(lines)
+
+
+_BOLD_FONT_NAME = re.compile(r"bold|black|heavy|semibold|demi", re.IGNORECASE)
+
+
+def _is_bold(span: dict[str, Any]) -> bool:
+    # Some PDFs set the bold flag; others only say so in the font name (e.g. "Arial-BoldMT").
+    return bool(span.get("flags", 0) & pymupdf.TEXT_FONT_BOLD) or bool(
+        _BOLD_FONT_NAME.search(str(span.get("font", "")))
+    )
 
 
 def detect_warnings(

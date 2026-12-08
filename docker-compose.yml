@@ -1,0 +1,25 @@
+# Local development services. Start with:  docker compose up -d
+services:
+  db:
+    # PostgreSQL with the pgvector extension available (vector columns arrive in Phase 3).
+    image: pgvector/pgvector:pg17
+    environment:
+      # Local-only development credentials; override via a root-level .env if needed.
+      POSTGRES_USER: ${POSTGRES_USER:-leaselens}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-leaselens}
+      POSTGRES_DB: ${POSTGRES_DB:-leaselens}
+    ports:
+      # Bind to localhost only: the database is never reachable from other machines.
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Scripts here run once, when the data volume is first created.
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  pgdata:

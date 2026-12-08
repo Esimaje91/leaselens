@@ -9,7 +9,7 @@ import uuid
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
-from leaselens.db.models import Document
+from leaselens.db.models import Chunk, Document
 
 
 class DocumentRepository:
@@ -33,6 +33,10 @@ class DocumentRepository:
             .limit(limit)
             .offset(offset)
         )
+        return list(self._session.scalars(query))
+
+    def list_chunks(self, document_id: uuid.UUID) -> list[Chunk]:
+        query = select(Chunk).where(Chunk.document_id == document_id).order_by(Chunk.chunk_index)
         return list(self._session.scalars(query))
 
     def count(self) -> int:

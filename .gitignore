@@ -1,0 +1,29 @@
+# --- Secrets & local config ---
+.env
+.env.*
+!.env.example
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# --- Node (frontend, Phase 6) ---
+node_modules/
+
+# --- Local data: uploaded leases may contain personal information ---
+data/
+uploads/
+
+# --- Editors / OS ---
+.vscode/
+.idea/
+.DS_Store

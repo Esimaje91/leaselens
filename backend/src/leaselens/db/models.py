@@ -8,7 +8,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, Text, func
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, Text, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -29,6 +29,9 @@ class Document(Base):
     warnings: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
     # Key of the original PDF in the file store.
     storage_key: Mapped[str] = mapped_column(String(255))
+    # Which chunking algorithm produced this document's chunks; NULL if never chunked.
+    # Lets us find documents to re-chunk when the algorithm improves.
+    chunker_version: Mapped[str | None] = mapped_column(String(32))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     pages: Mapped[list["Page"]] = relationship(
@@ -36,6 +39,12 @@ class Document(Base):
         cascade="all, delete-orphan",
         passive_deletes=True,  # let the database's ON DELETE CASCADE remove pages
         order_by="Page.page_number",
+    )
+    chunks: Mapped[list["Chunk"]] = relationship(
+        back_populates="document",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="Chunk.chunk_index",
     )
 
     __table_args__ = (
@@ -57,3 +66,34 @@ class Page(Base):
     document: Mapped[Document] = relationship(back_populates="pages")
 
     __table_args__ = (CheckConstraint("page_number >= 1", name="page_number_positive"),)
+
+
+class Chunk(Base):
+    """A clause-sized piece of a document's text, with exact provenance in its pages."""
+
+    __tablename__ = "chunks"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    document_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"))
+    chunk_index: Mapped[int]  # 0-based position within the document
+    kind: Mapped[str] = mapped_column(String(16))  # preamble | clause | text
+    section_number: Mapped[str | None] = mapped_column(String(16))
+    section_title: Mapped[str | None] = mapped_column(String(255))
+    part: Mapped[int]
+    part_count: Mapped[int]
+    page_start: Mapped[int]
+    start_offset: Mapped[int]
+    page_end: Mapped[int]
+    end_offset: Mapped[int]
+    text: Mapped[str] = mapped_column(Text)
+
+    document: Mapped[Document] = relationship(back_populates="chunks")
+
+    __table_args__ = (
+        # Also serves as the index for "all chunks of a document, in order".
+        UniqueConstraint("document_id", "chunk_index", name="uq_chunks_document_id_chunk_index"),
+        CheckConstraint("kind IN ('preamble', 'clause', 'text')", name="kind_valid"),
+        CheckConstraint("part >= 1 AND part <= part_count", name="part_in_range"),
+        CheckConstraint("page_start >= 1 AND page_end >= page_start", name="pages_ordered"),
+        CheckConstraint("start_offset >= 0 AND end_offset >= 0", name="offsets_non_negative"),
+    )

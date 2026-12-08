@@ -5,7 +5,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
-from leaselens.ingestion.models import WarningCode
+from leaselens.ingestion.models import ChunkKind, WarningCode
 
 
 class PageResponse(BaseModel):
@@ -42,6 +42,9 @@ class DocumentSummary(BaseModel):
     page_count: int
     total_characters: int
     warnings: list[ExtractionWarningResponse]
+    chunker_version: str | None = Field(
+        description="Algorithm that produced this document's chunks; null if never chunked."
+    )
     created_at: datetime
 
 
@@ -56,3 +59,26 @@ class DocumentList(BaseModel):
     total: int
     limit: int
     offset: int
+
+
+class ChunkResponse(BaseModel):
+    """A clause-sized piece of the lease, with where it came from."""
+
+    index: int
+    kind: ChunkKind
+    section_number: str | None = Field(description='As numbered in the lease, e.g. "13" or "IV".')
+    section_title: str | None
+    part: int = Field(ge=1, description="Long clauses are split into parts, numbered from 1.")
+    part_count: int
+    page_start: int
+    start_offset: int = Field(description="Character offset in page_start's text.")
+    page_end: int
+    end_offset: int = Field(description="Character offset (exclusive) in page_end's text.")
+    char_count: int
+    text: str = Field(description="Chunk text, without repeated page headers/footers.")
+
+
+class ChunkList(BaseModel):
+    document_id: uuid.UUID
+    chunker_version: str | None
+    items: list[ChunkResponse]

@@ -11,7 +11,9 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from leaselens.db.models import Chunk as ChunkRow
 from leaselens.db.models import Document, Page
+from leaselens.ingestion.chunking import CHUNKER_VERSION
 from leaselens.ingestion.errors import NotAPdfError
 from leaselens.ingestion.validation import UploadLimits
 from leaselens.services.document_service import DocumentService
@@ -179,3 +181,48 @@ def test_delete_keeps_document_if_file_removal_fails(
 def test_delete_unknown_document_raises_not_found(service: DocumentService) -> None:
     with pytest.raises(DocumentNotFoundError):
         service.delete(uuid.uuid4())
+
+
+def test_ingest_stores_chunks_in_reading_order(
+    service: DocumentService, db_session: Session
+) -> None:
+    result = service.ingest(make_pdf(SAMPLE_LEASE_PAGES), filename="lease.pdf", limits=LIMITS)
+
+    document, chunks = service.list_chunks(result.document.id)
+
+    assert document.chunker_version == CHUNKER_VERSION
+    assert [c.chunk_index for c in chunks] == list(range(len(chunks)))
+    assert [(c.kind, c.section_number) for c in chunks] == [
+        ("preamble", None),
+        ("clause", "1"),
+        ("clause", "2"),
+        ("clause", "3"),
+    ]
+    assert chunks[2].section_title == "Rent"
+    assert chunks[2].text == SAMPLE_LEASE_PAGES[1]
+    assert (chunks[2].page_start, chunks[2].start_offset) == (2, 0)
+
+
+def test_unstructured_document_gets_a_warning(service: DocumentService) -> None:
+    data = make_pdf(["Just some text without any numbered clauses."])
+
+    document = service.ingest(data, filename="note.pdf", limits=LIMITS).document
+
+    assert [w["code"] for w in document.warnings] == ["no_clause_structure"]
+
+
+def test_deleting_a_document_deletes_its_chunks(
+    service: DocumentService, db_session: Session
+) -> None:
+    document = service.ingest(
+        make_pdf(SAMPLE_LEASE_PAGES), filename="l.pdf", limits=LIMITS
+    ).document
+
+    service.delete(document.id)
+
+    assert db_session.scalar(select(func.count()).select_from(ChunkRow)) == 0
+
+
+def test_list_chunks_for_unknown_document_raises_not_found(service: DocumentService) -> None:
+    with pytest.raises(DocumentNotFoundError):
+        service.list_chunks(uuid.uuid4())

@@ -16,8 +16,10 @@ from dataclasses import dataclass
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from leaselens.db.models import Chunk as ChunkRow
 from leaselens.db.models import Document, Page
 from leaselens.db.repositories import DocumentRepository
+from leaselens.ingestion.chunking import CHUNKER_VERSION, ChunkingResult, chunk_document
 from leaselens.ingestion.models import ExtractedDocument
 from leaselens.ingestion.pdf_extractor import detect_warnings, extract_pages
 from leaselens.ingestion.validation import UploadLimits, check_file_bytes, open_pdf
@@ -53,7 +55,7 @@ class DocumentService:
         self._file_store = file_store
 
     def ingest(self, data: bytes, *, filename: str, limits: UploadLimits) -> IngestResult:
-        """Validate, extract and store a PDF. Uploading an identical file again is a no-op.
+        """Validate, extract, chunk and store a PDF. Uploading an identical file again is a no-op.
 
         Order of operations: the file is written first, then the database row. If the database
         write fails, the file is removed again, unless another request stored the same file
@@ -68,10 +70,13 @@ class DocumentService:
             return IngestResult(document=existing, created=False)
 
         extracted = _extract(data, sha256=sha256, filename=filename, limits=limits)
+        chunking = chunk_document(extracted.pages)
         storage_key = pdf_key_for(sha256)
         self._file_store.save(storage_key, data)
 
-        document = _to_orm(extracted, size_bytes=len(data), storage_key=storage_key)
+        document = _to_orm(
+            extracted, chunking=chunking, size_bytes=len(data), storage_key=storage_key
+        )
         try:
             self._documents.add(document)
             self._session.commit()
@@ -88,7 +93,12 @@ class DocumentService:
             self._discard_unreferenced_file(storage_key)
             raise
 
-        logger.info("Stored document id=%s sha256=%s", document.id, sha256[:12])
+        logger.info(
+            "Stored document id=%s sha256=%s chunks=%d",
+            document.id,
+            sha256[:12],
+            len(chunking.chunks),
+        )
         return IngestResult(document=document, created=True)
 
     def get(self, document_id: uuid.UUID) -> Document:
@@ -96,6 +106,12 @@ class DocumentService:
         if document is None:
             raise DocumentNotFoundError(f"No document with id {document_id}.")
         return document
+
+    def list_chunks(self, document_id: uuid.UUID) -> tuple[Document, list[ChunkRow]]:
+        document = self._documents.get(document_id)
+        if document is None:
+            raise DocumentNotFoundError(f"No document with id {document_id}.")
+        return document, self._documents.list_chunks(document_id)
 
     def list_documents(self, *, limit: int, offset: int) -> tuple[list[Document], int]:
         return self._documents.list_page(limit=limit, offset=offset), self._documents.count()
@@ -153,7 +169,9 @@ def _extract(data: bytes, *, sha256: str, filename: str, limits: UploadLimits) -
     return document
 
 
-def _to_orm(extracted: ExtractedDocument, *, size_bytes: int, storage_key: str) -> Document:
+def _to_orm(
+    extracted: ExtractedDocument, *, chunking: ChunkingResult, size_bytes: int, storage_key: str
+) -> Document:
     return Document(
         sha256=extracted.sha256,
         filename=extracted.filename,
@@ -162,12 +180,29 @@ def _to_orm(extracted: ExtractedDocument, *, size_bytes: int, storage_key: str) 
         total_characters=extracted.total_characters,
         warnings=[
             {"code": w.code.value, "message": w.message, "pages": list(w.pages)}
-            for w in extracted.warnings
+            for w in (*extracted.warnings, *chunking.warnings)
         ],
         storage_key=storage_key,
+        chunker_version=CHUNKER_VERSION,
         pages=[
             Page(page_number=p.page_number, text=p.text, image_count=p.image_count)
             for p in extracted.pages
+        ],
+        chunks=[
+            ChunkRow(
+                chunk_index=c.index,
+                kind=c.kind.value,
+                section_number=c.section_number,
+                section_title=c.section_title,
+                part=c.part,
+                part_count=c.part_count,
+                page_start=c.page_start,
+                start_offset=c.start_offset,
+                page_end=c.page_end,
+                end_offset=c.end_offset,
+                text=c.text,
+            )
+            for c in chunking.chunks
         ],
     )
 

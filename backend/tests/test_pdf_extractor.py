@@ -76,3 +76,23 @@ class TestDetectWarnings:
 
         assert warning.code is WarningCode.PDF_REPAIRED
         assert warning.pages == ()
+
+
+def test_line_layout_offsets_index_into_page_text() -> None:
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text((72, 72), "1. RENT", fontname="hebo")  # Helvetica-Bold
+    page.insert_text((72, 100), "Tenant shall pay rent.", fontname="helv")
+    data = document.tobytes()
+
+    with pymupdf.open(stream=data, filetype="pdf") as reopened:
+        (extracted,) = extract_pages(reopened)
+
+    assert extracted.text == "1. RENT\nTenant shall pay rent."
+    assert [line.text for line in extracted.lines] == ["1. RENT", "Tenant shall pay rent."]
+    for line in extracted.lines:
+        assert extracted.text[line.start : line.end] == line.text
+    assert [line.bold for line in extracted.lines] == [True, False]
+    assert extracted.lines[0].bold_prefix == "1. RENT"
+    assert extracted.lines[0].y0 < extracted.lines[1].y0
+    assert extracted.height == pytest.approx(842, abs=1)  # A4, PyMuPDF's default page size

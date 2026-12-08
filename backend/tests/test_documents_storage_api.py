@@ -91,3 +91,27 @@ def test_invalid_upload_is_rejected_before_storage(db_client: TestClient) -> Non
 
 def test_list_rejects_out_of_range_limit(db_client: TestClient) -> None:
     assert db_client.get(URL, params={"limit": 1000}).status_code == 422
+
+
+def test_get_chunks(db_client: TestClient) -> None:
+    document_id = _upload(db_client, make_pdf(SAMPLE_LEASE_PAGES)).json()["id"]
+
+    response = db_client.get(f"{URL}/{document_id}/chunks")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["document_id"] == document_id
+    assert body["chunker_version"]
+    first_clause = body["items"][1]
+    assert first_clause["kind"] == "clause"
+    assert first_clause["section_number"] == "1"
+    assert first_clause["section_title"] == "Parties"
+    assert first_clause["page_start"] == 1
+    assert first_clause["char_count"] == len(first_clause["text"])
+
+
+def test_chunks_for_unknown_document_returns_404(db_client: TestClient) -> None:
+    response = db_client.get(f"{URL}/{uuid.uuid4()}/chunks")
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "document_not_found"

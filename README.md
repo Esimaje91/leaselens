@@ -1,0 +1,120 @@
+# LeaseLens
+
+AI-powered residential lease review. Upload a lease, see its key provisions, flag clauses worth a closer look,
+compare provisions against authoritative legal references for your jurisdiction, and ask questions, with every
+answer grounded in cited evidence.
+
+> **Disclaimer:** LeaseLens is an educational document-review tool. It is not legal advice and does not
+> replace a qualified attorney or tenant-rights organization.
+
+## Design principles
+
+- **Evidence first.** Answers cite the lease (with page numbers) and legal sources. If evidence is missing, say so.
+- **Clear provenance.** Keep separate what the lease says, what an authoritative source says, what the model
+  infers, and what cannot be determined.
+- **Jurisdiction before law.** Legal comparisons happen only after the relevant jurisdiction is established,
+  using versioned, attributable sources with effective dates.
+- **No fabrication.** Lease content, legal requirements, and citations are never invented.
+
+## Roadmap
+
+| Phase | Scope | Status |
+|---|---|---|
+| 0 | Project foundation | ✅ |
+| 1 | PDF upload and text extraction | ✅ |
+| 2 | Document processing and chunking | ✅ |
+| 3 | Retrieval and RAG | ⏳ |
+| 4 | LLM lease analysis and Q&A | |
+| 5 | Evaluation framework | |
+| 6 | React frontend | |
+| 7 | Deployment and observability | |
+
+## Tech stack
+
+Python 3.12 · FastAPI · Pydantic · PyMuPDF · PostgreSQL 17 (pgvector image) · SQLAlchemy 2 · Alembic ·
+Docker Compose · uv · pytest · ruff · mypy. Later phases add LLM/embedding provider abstractions and
+React + TypeScript + Tailwind.
+
+## Getting started
+
+Prerequisites: [uv](https://docs.astral.sh/uv/getting-started/installation/) (it installs the right Python
+for you) and [Docker](https://www.docker.com/products/docker-desktop/).
+
+```bash
+docker compose up -d         # from the repo root: start PostgreSQL (dev + test databases)
+cd backend
+uv sync                      # create .venv with Python 3.12 + all dependencies
+cp .env.example .env         # LEASELENS_DATABASE_URL is required; the example matches docker-compose
+uv run alembic upgrade head  # create/update the database tables
+uv run uvicorn leaselens.main:create_app --factory --reload
+```
+
+Then open <http://localhost:8000/api/v1/health> or the interactive docs at <http://localhost:8000/docs>.
+
+## API
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/api/v1/health` | Liveness: is the process up? |
+| `GET` | `/api/v1/health/ready` | Readiness: is the database reachable? (503 if not) |
+| `POST` | `/api/v1/documents` | Upload and store a lease PDF (multipart field `file`). 201 when created; 200 with the existing document if the identical file was already uploaded. |
+| `GET` | `/api/v1/documents` | List stored documents, newest first (`limit`, `offset`) |
+| `GET` | `/api/v1/documents/{id}` | A stored document with the text of every page |
+| `GET` | `/api/v1/documents/{id}/chunks` | The lease split into clause-sized chunks: clause number and title, pages, and exact character offsets |
+| `DELETE` | `/api/v1/documents/{id}` | Delete a document and its stored PDF |
+| `POST` | `/api/v1/documents/extract` | Extract text without storing anything |
+
+```bash
+curl -F "file=@lease.pdf" http://localhost:8000/api/v1/documents
+```
+
+> **No authentication yet.** Anyone who can reach the API can read and delete every document. Run it
+> locally only; accounts must exist before any public deployment.
+
+Errors always have the shape `{"error": {"code": "...", "message": "..."}}`. Clients should branch on `code`
+(for example `not_a_pdf` 415, `file_too_large` 413, `encrypted_pdf` / `corrupt_pdf` / `too_many_pages` 422).
+Scanned pages are **not** OCR'd. They are reported as a `no_text_layer` warning.
+
+## Development
+
+All commands run from `backend/`. Tests need the database container running (`docker compose up -d`);
+they use a separate `leaselens_test` database and never touch development data.
+
+```bash
+uv run pytest                # tests
+uv run ruff check .          # lint
+uv run ruff format .         # format
+uv run mypy src tests        # type-check (strict)
+
+# After changing a model in src/leaselens/db/models.py:
+uv run alembic revision --autogenerate -m "describe the change"   # then review the generated file
+uv run alembic upgrade head
+```
+
+## Project structure
+
+```
+backend/
+  src/leaselens/
+    main.py        # create_app() factory
+    core/          # settings, logging; depends on nothing else in the app
+    api/           # HTTP routes, upload handling, error handlers; thin, no business logic
+    schemas/       # Pydantic request/response models (the API contract)
+    services/      # use-cases orchestrating the layers below; no HTTP
+    ingestion/     # PDF validation, page/line extraction, clause chunking
+    db/            # SQLAlchemy models, session setup, repositories (queries, no commits)
+    storage/       # file storage for original PDFs (local disk; swappable)
+  migrations/      # Alembic database migrations
+  tests/
+docker/            # container init scripts
+docs/adr/          # Architecture Decision Records
+```
+
+Imports flow one way: `api → services → (db, ingestion, retrieval, llm)`, and everything may use `core`.
+Packages are added in the phase that first needs them. See
+the [ADRs](docs/adr/).
+
+## Configuration
+
+Settings come from environment variables with a `LEASELENS_` prefix, or from `backend/.env`. See
+[`backend/.env.example`](backend/.env.example). Invalid values stop the app at startup with a validation error.
