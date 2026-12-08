@@ -6,6 +6,8 @@ requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115",
     "pydantic-settings>=2.6",
+    "pymupdf>=1.26,<2",
+    "python-multipart>=0.0.34",
     "uvicorn[standard]>=0.32",
 ]
 
@@ -28,6 +30,10 @@ packages = ["src/leaselens"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = ["-ra", "--strict-markers", "--strict-config"]
+filterwarnings = [
+    # PyMuPDF's SWIG-generated bindings trigger this on import under Python 3.12+; harmless.
+    "ignore:builtin type (SwigPy|swigvarlink).*:DeprecationWarning",
+]
 
 # --- ruff -------------------------------------------------------------------
 [tool.ruff]
@@ -54,6 +60,8 @@ python_version = "3.11"
 strict = true
 plugins = ["pydantic.mypy"]
 mypy_path = "src"
+# PyMuPDF ships partial type hints; don't fail strict mode on calls into it.
+untyped_calls_exclude = ["pymupdf"]
 
 [tool.pydantic-mypy]
 init_forbid_extra = true

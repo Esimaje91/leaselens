@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from leaselens import __version__
+from leaselens.api.error_handlers import register_exception_handlers
 from leaselens.api.router import api_router
 from leaselens.core.config import Settings, get_settings
 from leaselens.core.logging import configure_logging
@@ -41,6 +42,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             allow_headers=["*"],
         )
 
+    register_exception_handlers(app)
     app.include_router(api_router, prefix=settings.api_prefix)
 
     logger.info(

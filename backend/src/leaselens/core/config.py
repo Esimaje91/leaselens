@@ -43,6 +43,14 @@ class Settings(BaseSettings):
     # Parsed from JSON in env vars, e.g. LEASELENS_CORS_ORIGINS='["http://localhost:5173"]'
     cors_origins: list[str] = Field(default_factory=list)
 
+    # --- Document upload limits (Phase 1) ---
+    max_upload_size_mb: int = Field(default=20, gt=0, le=100)
+    max_pages: int = Field(default=100, gt=0, le=2000)
+
+    @property
+    def max_upload_bytes(self) -> int:
+        return self.max_upload_size_mb * 1024 * 1024
+
     @field_validator("log_level", mode="before")
     @classmethod
     def _normalise_log_level(cls, value: object) -> object:
