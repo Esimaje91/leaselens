@@ -6,6 +6,7 @@
 | LeaseLensError, status >= 500 | its own        | error with traceback     |
 | RequestValidationError        | 422            | info                     |
 | Starlette HTTPException       | its own        | not logged (e.g. 404)    |
+| SQLAlchemy OperationalError   | 503            | error with traceback     |
 | any other Exception           | 500            | error with traceback     |
 """
 
@@ -17,6 +18,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import OperationalError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from leaselens.core.exceptions import LeaseLensError
@@ -69,6 +71,16 @@ def register_exception_handlers(app: FastAPI) -> None:
         message = exc.detail if isinstance(exc.detail, str) else phrase
         code = phrase.lower().replace(" ", "_").replace("-", "_")
         return error_response(exc.status_code, code, message, headers=exc.headers)
+
+    @app.exception_handler(OperationalError)
+    async def handle_database_unavailable(request: Request, exc: OperationalError) -> JSONResponse:
+        # Connection refused, timeouts, server restarts: retryable infrastructure failures.
+        logger.error(
+            "Database unavailable on %s %s", request.method, request.url.path, exc_info=exc
+        )
+        return error_response(
+            503, "database_unavailable", "The database is temporarily unavailable. Try again."
+        )
 
     @app.exception_handler(Exception)
     async def handle_unexpected(request: Request, exc: Exception) -> JSONResponse:

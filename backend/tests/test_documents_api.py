@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from leaselens.core.config import Environment, Settings
+from leaselens.core.config import Settings
 from leaselens.main import create_app
 from leaselens.services import document_service
 from pdf_factory import SAMPLE_LEASE_PAGES, make_pdf
@@ -16,11 +16,9 @@ ClientFactory = Callable[..., TestClient]
 
 
 @pytest.fixture
-def make_client() -> ClientFactory:
+def make_client(test_settings: Settings) -> ClientFactory:
     def factory(raise_server_exceptions: bool = True, **overrides: Any) -> TestClient:
-        settings = Settings(
-            _env_file=None, environment=Environment.TEST, log_level="WARNING", **overrides
-        )
+        settings = test_settings.model_copy(update=overrides)
         return TestClient(create_app(settings), raise_server_exceptions=raise_server_exceptions)
 
     return factory

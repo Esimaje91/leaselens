@@ -1,34 +1,137 @@
-"""Document use-cases: orchestration between validation and extraction.
+"""Document use-cases: orchestration between validation, extraction, storage and the database.
 
-The service knows nothing about HTTP; it takes bytes and returns domain objects, so it can be reused
-from a CLI, a background worker, or the evaluation harness.
+The service knows nothing about HTTP; it takes bytes and returns domain or ORM objects, so it can be
+reused from a CLI, a background worker, or the evaluation harness.
 
-Privacy: leases contain personal information. Logs identify documents by a short SHA-256 prefix,
-never by filename or text content.
+Privacy: leases contain personal information. Logs identify documents by id or a short SHA-256
+prefix, never by filename or text content.
 """
 
 import hashlib
 import logging
 import time
+import uuid
+from dataclasses import dataclass
 
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from leaselens.db.models import Document, Page
+from leaselens.db.repositories import DocumentRepository
 from leaselens.ingestion.models import ExtractedDocument
 from leaselens.ingestion.pdf_extractor import detect_warnings, extract_pages
 from leaselens.ingestion.validation import UploadLimits, check_file_bytes, open_pdf
+from leaselens.services.errors import DocumentNotFoundError
+from leaselens.storage.file_store import FileStore, pdf_key_for
 
 logger = logging.getLogger(__name__)
 
 
 def extract_pdf_document(data: bytes, *, filename: str, limits: UploadLimits) -> ExtractedDocument:
-    """Validate ``data`` as a PDF and extract its text page by page.
+    """Validate ``data`` as a PDF and extract its text page by page. Stores nothing.
 
     Raises:
         DocumentError (subclasses): the file is not a processable PDF.
         ExtractionError: the PDF opened but extraction failed.
     """
-    started = time.perf_counter()
     check_file_bytes(data, limits)
-    sha256 = hashlib.sha256(data).hexdigest()
+    return _extract(data, sha256=_sha256(data), filename=filename, limits=limits)
 
+
+@dataclass(frozen=True, slots=True)
+class IngestResult:
+    document: Document
+    created: bool  # False when an identical file had already been uploaded
+
+
+class DocumentService:
+    """Use-cases for stored documents. One instance per request (it holds the request's session)."""
+
+    def __init__(self, session: Session, file_store: FileStore) -> None:
+        self._session = session
+        self._documents = DocumentRepository(session)
+        self._file_store = file_store
+
+    def ingest(self, data: bytes, *, filename: str, limits: UploadLimits) -> IngestResult:
+        """Validate, extract and store a PDF. Uploading an identical file again is a no-op.
+
+        Order of operations: the file is written first, then the database row. If the database
+        write fails, the file is removed again, unless another request stored the same file
+        concurrently and now relies on it.
+        """
+        check_file_bytes(data, limits)
+        sha256 = _sha256(data)
+
+        existing = self._documents.get_by_sha256(sha256)
+        if existing is not None:
+            logger.info("Duplicate upload of document id=%s; returning existing", existing.id)
+            return IngestResult(document=existing, created=False)
+
+        extracted = _extract(data, sha256=sha256, filename=filename, limits=limits)
+        storage_key = pdf_key_for(sha256)
+        self._file_store.save(storage_key, data)
+
+        document = _to_orm(extracted, size_bytes=len(data), storage_key=storage_key)
+        try:
+            self._documents.add(document)
+            self._session.commit()
+        except IntegrityError:
+            # Lost a race: another request stored the same file between our check and commit.
+            self._session.rollback()
+            winner = self._documents.get_by_sha256(sha256)
+            if winner is None:
+                self._discard_unreferenced_file(storage_key)
+                raise
+            return IngestResult(document=winner, created=False)
+        except Exception:
+            self._session.rollback()
+            self._discard_unreferenced_file(storage_key)
+            raise
+
+        logger.info("Stored document id=%s sha256=%s", document.id, sha256[:12])
+        return IngestResult(document=document, created=True)
+
+    def get(self, document_id: uuid.UUID) -> Document:
+        document = self._documents.get(document_id, with_pages=True)
+        if document is None:
+            raise DocumentNotFoundError(f"No document with id {document_id}.")
+        return document
+
+    def list_documents(self, *, limit: int, offset: int) -> tuple[list[Document], int]:
+        return self._documents.list_page(limit=limit, offset=offset), self._documents.count()
+
+    def delete(self, document_id: uuid.UUID) -> None:
+        """Delete the document's rows and its stored file.
+
+        The row deletion is flushed (not committed) first, then the file is removed, then the
+        transaction commits. If removing the file fails, the transaction is rolled back, so we
+        never report a deletion while the lease file is still on disk.
+        """
+        document = self._documents.get(document_id)
+        if document is None:
+            raise DocumentNotFoundError(f"No document with id {document_id}.")
+        try:
+            self._documents.delete(document)
+            self._session.flush()
+            self._file_store.delete(document.storage_key)
+            self._session.commit()
+        except Exception:
+            self._session.rollback()
+            raise
+        logger.info("Deleted document id=%s", document_id)
+
+    def _discard_unreferenced_file(self, storage_key: str) -> None:
+        sha256 = storage_key.removesuffix(".pdf")
+        try:
+            if self._documents.get_by_sha256(sha256) is None:
+                self._file_store.delete(storage_key)
+        except Exception:
+            # Don't mask the original error; an orphaned file is logged for cleanup.
+            logger.exception("Could not clean up stored file for sha256=%s", sha256[:12])
+
+
+def _extract(data: bytes, *, sha256: str, filename: str, limits: UploadLimits) -> ExtractedDocument:
+    started = time.perf_counter()
     with open_pdf(data, limits) as pdf:
         pages = extract_pages(pdf)
         was_repaired = bool(pdf.is_repaired)
@@ -48,3 +151,26 @@ def extract_pdf_document(data: bytes, *, filename: str, limits: UploadLimits) ->
         (time.perf_counter() - started) * 1000,
     )
     return document
+
+
+def _to_orm(extracted: ExtractedDocument, *, size_bytes: int, storage_key: str) -> Document:
+    return Document(
+        sha256=extracted.sha256,
+        filename=extracted.filename,
+        size_bytes=size_bytes,
+        page_count=extracted.page_count,
+        total_characters=extracted.total_characters,
+        warnings=[
+            {"code": w.code.value, "message": w.message, "pages": list(w.pages)}
+            for w in extracted.warnings
+        ],
+        storage_key=storage_key,
+        pages=[
+            Page(page_number=p.page_number, text=p.text, image_count=p.image_count)
+            for p in extracted.pages
+        ],
+    )
+
+
+def _sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()

@@ -7,6 +7,14 @@ from pydantic import ValidationError
 
 from leaselens.core.config import Environment, Settings, get_settings
 
+DATABASE_URL = "postgresql+psycopg://user:s3cret-password@localhost:5432/db"
+
+
+@pytest.fixture(autouse=True)
+def required_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Provide the settings that have no default, so each test can focus on one thing."""
+    monkeypatch.setenv("LEASELENS_DATABASE_URL", DATABASE_URL)
+
 
 def test_defaults() -> None:
     settings = Settings(_env_file=None)
@@ -15,6 +23,23 @@ def test_defaults() -> None:
     assert settings.log_level == "INFO"
     assert settings.api_prefix == "/api/v1"
     assert settings.cors_origins == []
+    assert settings.storage_dir == Path("data/uploads")
+    assert settings.max_upload_bytes == 20 * 1024 * 1024
+
+
+def test_database_url_is_required(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("LEASELENS_DATABASE_URL")
+
+    with pytest.raises(ValidationError, match="database_url"):
+        Settings(_env_file=None)
+
+
+def test_database_password_is_hidden_from_repr_and_logs() -> None:
+    settings = Settings(_env_file=None)
+
+    assert "s3cret-password" not in repr(settings)
+    assert "s3cret-password" not in str(settings.model_dump())
+    assert settings.database_url.get_secret_value() == DATABASE_URL
 
 
 def test_environment_variables_override_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -43,6 +68,8 @@ def test_env_file_is_read(tmp_path: Path) -> None:
         ("LEASELENS_ENVIRONMENT", "staging"),
         ("LEASELENS_API_PREFIX", "api/v1"),
         ("LEASELENS_API_PREFIX", "/api/v1/"),
+        ("LEASELENS_MAX_UPLOAD_SIZE_MB", "0"),
+        ("LEASELENS_MAX_PAGES", "-5"),
     ],
 )
 def test_invalid_values_are_rejected(

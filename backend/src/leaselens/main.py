@@ -4,6 +4,8 @@ Run with:  uv run uvicorn leaselens.main:create_app --factory --reload
 """
 
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -13,6 +15,8 @@ from leaselens.api.error_handlers import register_exception_handlers
 from leaselens.api.router import api_router
 from leaselens.core.config import Settings, get_settings
 from leaselens.core.logging import configure_logging
+from leaselens.db.session import create_db_engine, create_session_factory
+from leaselens.storage.file_store import LocalFileStore
 
 logger = logging.getLogger(__name__)
 
@@ -26,12 +30,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level)
 
+    # Creating the engine doesn't connect; the first request (or /health/ready) does.
+    engine = create_db_engine(settings.database_url.get_secret_value())
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        yield
+        engine.dispose()  # close pooled connections on shutdown
+
     app = FastAPI(
         title=settings.app_name,
         version=__version__,
         description="Educational lease review tool. Not a substitute for legal advice.",
+        lifespan=lifespan,
     )
     app.state.settings = settings
+    app.state.session_factory = create_session_factory(engine)
+    app.state.file_store = LocalFileStore(settings.storage_dir)
 
     if settings.cors_origins:
         app.add_middleware(

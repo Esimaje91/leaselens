@@ -1,0 +1,59 @@
+"""ORM models: how documents are stored in PostgreSQL.
+
+These are persistence models, separate from both the ingestion dataclasses (pipeline output) and the
+API schemas (public contract). The service layer converts between them.
+"""
+
+import uuid
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, Text, func
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from leaselens.db.base import Base
+
+
+class Document(Base):
+    __tablename__ = "documents"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    # Content fingerprint: identifies this exact file and makes re-uploads idempotent.
+    sha256: Mapped[str] = mapped_column(String(64), unique=True)
+    filename: Mapped[str] = mapped_column(String(255))
+    size_bytes: Mapped[int]
+    page_count: Mapped[int]
+    total_characters: Mapped[int]
+    # Extraction warnings, e.g. [{"code": "no_text_layer", "message": "...", "pages": [3]}]
+    warnings: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    # Key of the original PDF in the file store.
+    storage_key: Mapped[str] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    pages: Mapped[list["Page"]] = relationship(
+        back_populates="document",
+        cascade="all, delete-orphan",
+        passive_deletes=True,  # let the database's ON DELETE CASCADE remove pages
+        order_by="Page.page_number",
+    )
+
+    __table_args__ = (
+        CheckConstraint("page_count >= 1", name="page_count_positive"),
+        CheckConstraint("size_bytes >= 1", name="size_bytes_positive"),
+    )
+
+
+class Page(Base):
+    __tablename__ = "pages"
+
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), primary_key=True
+    )
+    page_number: Mapped[int] = mapped_column(primary_key=True)  # 1-based
+    text: Mapped[str] = mapped_column(Text)
+    image_count: Mapped[int]
+
+    document: Mapped[Document] = relationship(back_populates="pages")
+
+    __table_args__ = (CheckConstraint("page_number >= 1", name="page_number_positive"),)

@@ -1,14 +1,24 @@
-"""Document routes."""
+"""Document routes.
 
+All handlers are plain ``def`` (not ``async def``): FastAPI runs them in a worker thread, so
+CPU-bound MuPDF parsing and blocking database calls don't stall the event loop.
+"""
+
+import uuid
 from typing import Annotated, Any
 
-from fastapi import APIRouter, File, UploadFile
+from fastapi import APIRouter, File, Query, Request, Response, UploadFile, status
 
-from leaselens.api.dependencies import SettingsDep
+from leaselens.api.dependencies import DocumentServiceDep, SettingsDep
 from leaselens.api.uploads import read_upload, safe_display_name
+from leaselens.core.config import Settings
+from leaselens.db.models import Document, Page
 from leaselens.ingestion.models import ExtractedDocument
 from leaselens.ingestion.validation import UploadLimits
 from leaselens.schemas.documents import (
+    DocumentDetail,
+    DocumentList,
+    DocumentSummary,
     ExtractionResponse,
     ExtractionWarningResponse,
     PageResponse,
@@ -18,7 +28,9 @@ from leaselens.services import document_service
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
-_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
+UploadedPdf = Annotated[UploadFile, File(description="The lease agreement, as a PDF.")]
+
+_UPLOAD_ERRORS: dict[int | str, dict[str, Any]] = {
     413: {"model": ErrorResponse, "description": "The file exceeds the upload size limit."},
     415: {"model": ErrorResponse, "description": "The file is not a PDF."},
     422: {
@@ -26,30 +38,123 @@ _ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
         "description": "Empty, corrupt, password-protected, or too many pages.",
     },
 }
+_NOT_FOUND: dict[int | str, dict[str, Any]] = {
+    404: {"model": ErrorResponse, "description": "No document with this id."}
+}
 
 
-# A plain `def` (not `async def`): FastAPI runs it in a worker thread, so CPU-bound MuPDF parsing
-# doesn't block the event loop and stall other requests.
+@router.post(
+    "",
+    response_model=DocumentSummary,
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        200: {"model": DocumentSummary, "description": "Identical file already stored."},
+        **_UPLOAD_ERRORS,
+    },
+    summary="Upload and store a lease PDF",
+)
+def upload_document(
+    file: UploadedPdf,
+    request: Request,
+    response: Response,
+    settings: SettingsDep,
+    service: DocumentServiceDep,
+) -> DocumentSummary:
+    """Validate, extract and store the PDF. Re-uploading an identical file returns the existing
+    document with status 200 instead of creating a duplicate."""
+    limits = _limits(settings)
+    data = read_upload(file, limits.max_bytes)
+    result = service.ingest(data, filename=safe_display_name(file.filename), limits=limits)
+
+    if not result.created:
+        response.status_code = status.HTTP_200_OK
+    response.headers["Location"] = str(
+        request.url_for("get_document", document_id=result.document.id).path
+    )
+    return _to_summary(result.document)
+
+
+@router.get("", response_model=DocumentList, summary="List stored documents, newest first")
+def list_documents(
+    service: DocumentServiceDep,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> DocumentList:
+    documents, total = service.list_documents(limit=limit, offset=offset)
+    return DocumentList(
+        items=[_to_summary(d) for d in documents], total=total, limit=limit, offset=offset
+    )
+
+
+@router.get(
+    "/{document_id}",
+    response_model=DocumentDetail,
+    responses=_NOT_FOUND,
+    summary="Get a stored document with its page text",
+)
+def get_document(document_id: uuid.UUID, service: DocumentServiceDep) -> DocumentDetail:
+    document = service.get(document_id)
+    return DocumentDetail(
+        **_to_summary(document).model_dump(), pages=[_page(p) for p in document.pages]
+    )
+
+
+@router.delete(
+    "/{document_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=_NOT_FOUND,
+    summary="Delete a document and its stored file",
+)
+def delete_document(document_id: uuid.UUID, service: DocumentServiceDep) -> None:
+    service.delete(document_id)
+
+
 @router.post(
     "/extract",
     response_model=ExtractionResponse,
-    responses=_ERROR_RESPONSES,
-    summary="Extract text from a lease PDF, page by page",
+    responses=_UPLOAD_ERRORS,
+    summary="Extract text from a lease PDF without storing it",
 )
-def extract_document(
-    file: Annotated[UploadFile, File(description="The lease agreement, as a PDF.")],
-    settings: SettingsDep,
-) -> ExtractionResponse:
+def extract_document(file: UploadedPdf, settings: SettingsDep) -> ExtractionResponse:
     """Validate the PDF and return its text with page numbers. Nothing is stored."""
-    limits = UploadLimits(max_bytes=settings.max_upload_bytes, max_pages=settings.max_pages)
+    limits = _limits(settings)
     data = read_upload(file, limits.max_bytes)
     document = document_service.extract_pdf_document(
         data, filename=safe_display_name(file.filename), limits=limits
     )
-    return _to_response(document)
+    return _to_extraction_response(document)
 
 
-def _to_response(document: ExtractedDocument) -> ExtractionResponse:
+# --- Mapping between internal models and API schemas -------------------------------------------
+
+
+def _limits(settings: Settings) -> UploadLimits:
+    return UploadLimits(max_bytes=settings.max_upload_bytes, max_pages=settings.max_pages)
+
+
+def _to_summary(document: Document) -> DocumentSummary:
+    return DocumentSummary(
+        id=document.id,
+        filename=document.filename,
+        sha256=document.sha256,
+        size_bytes=document.size_bytes,
+        page_count=document.page_count,
+        total_characters=document.total_characters,
+        warnings=[ExtractionWarningResponse.model_validate(w) for w in document.warnings],
+        created_at=document.created_at,
+    )
+
+
+def _page(page: Page) -> PageResponse:
+    return PageResponse(
+        page_number=page.page_number,
+        text=page.text,
+        char_count=len(page.text),
+        has_text=bool(page.text),
+    )
+
+
+def _to_extraction_response(document: ExtractedDocument) -> ExtractionResponse:
     return ExtractionResponse(
         filename=document.filename,
         sha256=document.sha256,

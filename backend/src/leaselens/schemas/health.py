@@ -13,3 +13,10 @@ class HealthResponse(BaseModel):
     status: Literal["ok"]
     version: str
     environment: Environment
+
+
+class ReadinessResponse(BaseModel):
+    """The service and its dependencies are able to handle requests."""
+
+    status: Literal["ok"]
+    database: Literal["ok"]

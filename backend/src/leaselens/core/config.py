@@ -6,9 +6,10 @@ Fields are added here only when a phase actually uses them.
 
 from enum import StrEnum
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
@@ -42,6 +43,13 @@ class Settings(BaseSettings):
     api_prefix: str = Field(default="/api/v1", pattern=r"^/[A-Za-z0-9/_-]*[A-Za-z0-9_-]$")
     # Parsed from JSON in env vars, e.g. LEASELENS_CORS_ORIGINS='["http://localhost:5173"]'
     cors_origins: list[str] = Field(default_factory=list)
+
+    # --- Database & storage (Phase 2) ---
+    # Required, no default: a missing database URL should stop startup, not silently use a guess.
+    # SecretStr keeps the password out of logs, reprs and tracebacks.
+    database_url: SecretStr
+    # Where original uploaded PDFs are kept. Relative paths resolve against the working directory.
+    storage_dir: Path = Path("data/uploads")
 
     # --- Document upload limits (Phase 1) ---
     max_upload_size_mb: int = Field(default=20, gt=0, le=100)
