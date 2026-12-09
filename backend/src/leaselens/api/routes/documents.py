@@ -9,7 +9,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, File, Query, Request, Response, UploadFile, status
 
-from leaselens.api.dependencies import DocumentServiceDep, SettingsDep
+from leaselens.api.dependencies import DocumentServiceDep, SearchServiceDep, SettingsDep
 from leaselens.api.uploads import read_upload, safe_display_name
 from leaselens.core.config import Settings
 from leaselens.db.models import Chunk, Document, Page
@@ -26,7 +26,9 @@ from leaselens.schemas.documents import (
     PageResponse,
 )
 from leaselens.schemas.errors import ErrorResponse
+from leaselens.schemas.search import SearchHitResponse, SearchRequest, SearchResponse
 from leaselens.services import document_service
+from leaselens.services.search_service import SearchResult
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
@@ -116,6 +118,21 @@ def list_chunks(document_id: uuid.UUID, service: DocumentServiceDep) -> ChunkLis
     )
 
 
+@router.post(
+    "/{document_id}/search",
+    response_model=SearchResponse,
+    responses=_NOT_FOUND,
+    summary="Find the chunks of a document most relevant to a question",
+)
+def search_document(
+    document_id: uuid.UUID, request: SearchRequest, service: SearchServiceDep
+) -> SearchResponse:
+    """Rank the document's chunks against the query. Each result carries the chunk's clause
+    number, title, pages and offsets, so it can be cited."""
+    result = service.search(document_id, request.query, top_k=request.top_k, mode=request.mode)
+    return _to_search_response(result)
+
+
 @router.delete(
     "/{document_id}",
     status_code=status.HTTP_204_NO_CONTENT,
@@ -177,6 +194,24 @@ def _chunk(chunk: Chunk) -> ChunkResponse:
         end_offset=chunk.end_offset,
         char_count=len(chunk.text),
         text=chunk.text,
+    )
+
+
+def _to_search_response(result: SearchResult) -> SearchResponse:
+    return SearchResponse(
+        document_id=result.document_id,
+        mode=result.mode,
+        query_terms=list(result.query_terms),
+        results=[
+            SearchHitResponse(
+                rank=hit.rank,
+                score=hit.score,
+                keyword_rank=hit.keyword_rank,
+                matched_terms=list(hit.matched_terms),
+                chunk=_chunk(hit.chunk),
+            )
+            for hit in result.hits
+        ],
     )
 
 

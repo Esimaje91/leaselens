@@ -8,11 +8,32 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, Text, UniqueConstraint, func
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import (
+    CheckConstraint,
+    Computed,
+    DateTime,
+    ForeignKey,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from leaselens.db.base import Base
+
+# PostgreSQL text-search configuration for lease text: English stopwords and Snowball stemming.
+# Must match the configuration used to parse queries (see ChunkSearchRepository).
+TEXT_SEARCH_CONFIG = "english"
+
+# Searchable terms of a chunk. Title words are weighted 'A' and body words 'D', so a keyword
+# ranker can tell where each occurrence is. The title also appears in the body text, so title
+# words get both an 'A' and a 'D' occurrence.
+_CHUNK_SEARCH_VECTOR = (
+    f"setweight(to_tsvector('{TEXT_SEARCH_CONFIG}', coalesce(section_title, '')), 'A') || "
+    f"setweight(to_tsvector('{TEXT_SEARCH_CONFIG}', text), 'D')"
+)
 
 
 class Document(Base):
@@ -86,6 +107,11 @@ class Chunk(Base):
     page_end: Mapped[int]
     end_offset: Mapped[int]
     text: Mapped[str] = mapped_column(Text)
+    # Computed by PostgreSQL on insert/update (a STORED generated column), so it can never be
+    # out of date with the text. Deferred: only keyword search reads it.
+    search_vector: Mapped[str] = mapped_column(
+        TSVECTOR, Computed(_CHUNK_SEARCH_VECTOR, persisted=True), deferred=True
+    )
 
     document: Mapped[Document] = relationship(back_populates="chunks")
 

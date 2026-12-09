@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from leaselens.core.config import Settings
 from leaselens.services.document_service import DocumentService
+from leaselens.services.search_service import SearchService
 
 
 def get_app_settings(request: Request) -> Settings:
@@ -36,3 +37,10 @@ def get_document_service(request: Request, session: SessionDep) -> DocumentServi
 
 
 DocumentServiceDep = Annotated[DocumentService, Depends(get_document_service)]
+
+
+def get_search_service(session: SessionDep) -> SearchService:
+    return SearchService(session)
+
+
+SearchServiceDep = Annotated[SearchService, Depends(get_search_service)]

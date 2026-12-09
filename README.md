@@ -61,11 +61,14 @@ Then open <http://localhost:8000/api/v1/health> or the interactive docs at <http
 | `GET` | `/api/v1/documents` | List stored documents, newest first (`limit`, `offset`) |
 | `GET` | `/api/v1/documents/{id}` | A stored document with the text of every page |
 | `GET` | `/api/v1/documents/{id}/chunks` | The lease split into clause-sized chunks: clause number and title, pages, and exact character offsets |
+| `POST` | `/api/v1/documents/{id}/search` | Find the chunks most relevant to a question (`{"query": "...", "top_k": 5}`), ranked by BM25 keyword search, with clause, pages and matched terms |
 | `DELETE` | `/api/v1/documents/{id}` | Delete a document and its stored PDF |
 | `POST` | `/api/v1/documents/extract` | Extract text without storing anything |
 
 ```bash
 curl -F "file=@lease.pdf" http://localhost:8000/api/v1/documents
+curl -X POST http://localhost:8000/api/v1/documents/<id>/search \
+  -H 'Content-Type: application/json' -d '{"query": "What happens if I pay rent late?"}'
 ```
 
 > **No authentication yet.** Anyone who can reach the API can read and delete every document. Run it
@@ -102,6 +105,7 @@ backend/
     schemas/       # Pydantic request/response models (the API contract)
     services/      # use-cases orchestrating the layers below; no HTTP
     ingestion/     # PDF validation, page/line extraction, clause chunking
+    retrieval/     # ranking: BM25 keyword scoring, rank fusion (pure, no I/O)
     db/            # SQLAlchemy models, session setup, repositories (queries, no commits)
     storage/       # file storage for original PDFs (local disk; swappable)
   migrations/      # Alembic database migrations
