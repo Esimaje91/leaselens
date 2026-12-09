@@ -6,6 +6,7 @@ from datetime import datetime
 from pydantic import BaseModel, Field
 
 from leaselens.ingestion.models import ChunkKind, WarningCode
+from leaselens.services.embedding_service import EmbeddingStatus
 
 
 class PageResponse(BaseModel):
@@ -45,6 +46,10 @@ class DocumentSummary(BaseModel):
     chunker_version: str | None = Field(
         description="Algorithm that produced this document's chunks; null if never chunked."
     )
+    embedding_status: EmbeddingStatus = Field(
+        description="Whether every chunk has an embedding for the configured model, which "
+        "semantic and hybrid search need. 'missing'/'partial': run POST /documents/{id}/embeddings."
+    )
     created_at: datetime
 
 
@@ -82,3 +87,12 @@ class ChunkList(BaseModel):
     document_id: uuid.UUID
     chunker_version: str | None
     items: list[ChunkResponse]
+
+
+class EmbeddingReportResponse(BaseModel):
+    document_id: uuid.UUID
+    model: str = Field(description="Embedding model, e.g. 'BAAI/bge-small-en-v1.5'.")
+    embedded_now: int = Field(description="Chunks embedded by this request.")
+    embedded_chunks: int
+    total_chunks: int
+    status: EmbeddingStatus

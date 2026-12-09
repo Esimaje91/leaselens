@@ -16,6 +16,7 @@ from leaselens.api.router import api_router
 from leaselens.core.config import Settings, get_settings
 from leaselens.core.logging import configure_logging
 from leaselens.db.session import create_db_engine, create_session_factory
+from leaselens.retrieval.providers import build_embedder, build_reranker
 from leaselens.storage.file_store import LocalFileStore
 
 logger = logging.getLogger(__name__)
@@ -47,6 +48,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.session_factory = create_session_factory(engine)
     app.state.file_store = LocalFileStore(settings.storage_dir)
+    # Models load lazily on first use, so building these is cheap and needs no network.
+    app.state.embedder = build_embedder(settings)
+    app.state.reranker = build_reranker(settings)
 
     if settings.cors_origins:
         app.add_middleware(
@@ -61,6 +65,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(api_router, prefix=settings.api_prefix)
 
     logger.info(
-        "Created %s v%s (environment=%s)", settings.app_name, __version__, settings.environment
+        "Created %s v%s (environment=%s, embeddings=%s, reranker=%s)",
+        settings.app_name,
+        __version__,
+        settings.environment,
+        settings.embedding_provider,
+        settings.reranker,
     )
     return app

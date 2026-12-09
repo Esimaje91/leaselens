@@ -23,7 +23,7 @@ answer grounded in cited evidence.
 | 0 | Project foundation | ✅ |
 | 1 | PDF upload and text extraction | ✅ |
 | 2 | Document processing and chunking | ✅ |
-| 3 | Retrieval and RAG | ⏳ |
+| 3 | Retrieval and RAG | ✅ |
 | 4 | LLM lease analysis and Q&A | |
 | 5 | Evaluation framework | |
 | 6 | React frontend | |
@@ -31,9 +31,9 @@ answer grounded in cited evidence.
 
 ## Tech stack
 
-Python 3.12 · FastAPI · Pydantic · PyMuPDF · PostgreSQL 17 (pgvector image) · SQLAlchemy 2 · Alembic ·
-Docker Compose · uv · pytest · ruff · mypy. Later phases add LLM/embedding provider abstractions and
-React + TypeScript + Tailwind.
+Python 3.12 · FastAPI · Pydantic · PyMuPDF · PostgreSQL 17 + pgvector · SQLAlchemy 2 · Alembic ·
+fastembed (local ONNX embedding and reranking models) · Docker Compose · uv · pytest · ruff · mypy.
+Later phases add an LLM provider abstraction and React + TypeScript + Tailwind.
 
 ## Getting started
 
@@ -61,7 +61,8 @@ Then open <http://localhost:8000/api/v1/health> or the interactive docs at <http
 | `GET` | `/api/v1/documents` | List stored documents, newest first (`limit`, `offset`) |
 | `GET` | `/api/v1/documents/{id}` | A stored document with the text of every page |
 | `GET` | `/api/v1/documents/{id}/chunks` | The lease split into clause-sized chunks: clause number and title, pages, and exact character offsets |
-| `POST` | `/api/v1/documents/{id}/search` | Find the chunks most relevant to a question (`{"query": "...", "top_k": 5}`), ranked by BM25 keyword search, with clause, pages and matched terms |
+| `POST` | `/api/v1/documents/{id}/search` | Find the chunks most relevant to a question: `{"query": "...", "top_k": 5, "mode": "hybrid"}`. Modes: `keyword` (BM25), `semantic` (embeddings), `hybrid` (both, fused; the default). Results carry clause, pages, offsets and each retriever's rank |
+| `POST` | `/api/v1/documents/{id}/embeddings` | Embed the chunks that have no embedding yet (for documents uploaded before embeddings were enabled, or after changing the model). Safe to repeat |
 | `DELETE` | `/api/v1/documents/{id}` | Delete a document and its stored PDF |
 | `POST` | `/api/v1/documents/extract` | Extract text without storing anything |
 
@@ -78,13 +79,21 @@ Errors always have the shape `{"error": {"code": "...", "message": "..."}}`. Cli
 (for example `not_a_pdf` 415, `file_too_large` 413, `encrypted_pdf` / `corrupt_pdf` / `too_many_pages` 422).
 Scanned pages are **not** OCR'd. They are reported as a `no_text_layer` warning.
 
+**Embeddings run locally.** Lease text is embedded on your machine with `BAAI/bge-small-en-v1.5`
+(through fastembed); it is never sent to an API. The model (~70 MB) is downloaded from Hugging Face the
+first time it's needed, into `backend/data/models/`. Every document reports an `embedding_status`. If
+embedding fails at upload, the upload still succeeds and hybrid search falls back to keyword search, and
+says so in `notices`. An optional reranker (`LEASELENS_RERANKER=local`) improves ranking at about 0.5 s
+per search; see [ADR 0006](docs/adr/0006-semantic-and-hybrid-retrieval.md).
+
 ## Development
 
 All commands run from `backend/`. Tests need the database container running (`docker compose up -d`);
 they use a separate `leaselens_test` database and never touch development data.
 
 ```bash
-uv run pytest                # tests
+uv run pytest                # tests (offline; real ML models are never loaded)
+uv run pytest -m model -s    # retrieval quality with the real local models (downloads them once)
 uv run ruff check .          # lint
 uv run ruff format .         # format
 uv run mypy src tests        # type-check (strict)
@@ -105,7 +114,7 @@ backend/
     schemas/       # Pydantic request/response models (the API contract)
     services/      # use-cases orchestrating the layers below; no HTTP
     ingestion/     # PDF validation, page/line extraction, clause chunking
-    retrieval/     # ranking: BM25 keyword scoring, rank fusion (pure, no I/O)
+    retrieval/     # BM25, rank fusion, embedding and reranking models behind interfaces
     db/            # SQLAlchemy models, session setup, repositories (queries, no commits)
     storage/       # file storage for original PDFs (local disk; swappable)
   migrations/      # Alembic database migrations

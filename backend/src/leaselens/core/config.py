@@ -23,6 +23,18 @@ class Environment(StrEnum):
     PRODUCTION = "production"
 
 
+class EmbeddingProvider(StrEnum):
+    """Where chunk and query embeddings come from."""
+
+    LOCAL = "local"  # an on-device model via fastembed; text never leaves the machine
+    NONE = "none"  # no embeddings: keyword search only
+
+
+class RerankerProvider(StrEnum):
+    LOCAL = "local"  # an on-device cross-encoder via fastembed
+    NONE = "none"
+
+
 class Settings(BaseSettings):
     """Validated application settings.
 
@@ -50,6 +62,15 @@ class Settings(BaseSettings):
     database_url: SecretStr
     # Where original uploaded PDFs are kept. Relative paths resolve against the working directory.
     storage_dir: Path = Path("data/uploads")
+
+    # --- Retrieval (Phase 3) ---
+    embedding_provider: EmbeddingProvider = EmbeddingProvider.LOCAL
+    embedding_model: str = Field(default="BAAI/bge-small-en-v1.5", min_length=1, max_length=128)
+    reranker: RerankerProvider = RerankerProvider.NONE
+    reranker_model: str = Field(default="Xenova/ms-marco-MiniLM-L-6-v2", min_length=1)
+    # Downloaded model files (git-ignored). fastembed's own default is the system temp directory,
+    # which the OS may clear, forcing a re-download.
+    model_cache_dir: Path = Path("data/models")
 
     # --- Document upload limits (Phase 1) ---
     max_upload_size_mb: int = Field(default=20, gt=0, le=100)

@@ -30,7 +30,11 @@ def test_search_returns_the_relevant_clause_with_provenance(db_client: TestClien
 
     assert response.status_code == 200
     body = response.json()
-    assert body["mode"] == "keyword"
+    # The default mode is hybrid; with embeddings switched off it falls back to keyword, visibly.
+    assert body["mode"] == "hybrid"
+    assert body["retrievers"] == ["keyword"]
+    assert body["score_kind"] == "bm25"
+    assert "switched off" in body["notices"][0]
     assert body["query_terms"] == ["deposit", "much", "secur"]  # stemmed, stopwords removed
     top = body["results"][0]
     assert top["rank"] == 1
@@ -89,7 +93,7 @@ def test_unknown_document_is_404(db_client: TestClient) -> None:
         {"query": "x" * 1001},
         {"query": "rent", "top_k": 0},
         {"query": "rent", "top_k": 51},
-        {"query": "rent", "mode": "semantic"},  # arrives in Phase 3B
+        {"query": "rent", "mode": "vector"},
     ],
 )
 def test_invalid_requests_are_422(db_client: TestClient, body: dict[str, Any]) -> None:

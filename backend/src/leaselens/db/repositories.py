@@ -8,9 +8,10 @@ import uuid
 from typing import NamedTuple
 
 from sqlalchemy import func, select, text
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, selectinload
 
-from leaselens.db.models import TEXT_SEARCH_CONFIG, Chunk, Document
+from leaselens.db.models import TEXT_SEARCH_CONFIG, Chunk, ChunkEmbedding, Document
 
 
 class DocumentRepository:
@@ -82,3 +83,68 @@ class ChunkSearchRepository:
             {"document_id": document_id},
         )
         return [TermOccurrences(*row) for row in rows]
+
+
+class EmbeddingCoverage(NamedTuple):
+    embedded: int
+    total: int
+
+
+class EmbeddingRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def chunks_missing(self, document_id: uuid.UUID, model: str) -> list[Chunk]:
+        """The document's chunks without an embedding for ``model``, in reading order."""
+        embedded = select(ChunkEmbedding.chunk_id).where(ChunkEmbedding.model == model)
+        query = (
+            select(Chunk)
+            .where(Chunk.document_id == document_id, Chunk.id.not_in(embedded))
+            .order_by(Chunk.chunk_index)
+        )
+        return list(self._session.scalars(query))
+
+    def add(self, model: str, vectors: dict[uuid.UUID, list[float]]) -> None:
+        """Insert embeddings; ones that already exist (e.g. a concurrent request stored them
+        first) are left unchanged, so embedding a document twice is harmless."""
+        if not vectors:
+            return
+        rows = [{"chunk_id": cid, "model": model, "embedding": v} for cid, v in vectors.items()]
+        self._session.execute(insert(ChunkEmbedding).on_conflict_do_nothing(), rows)
+
+    def coverage(
+        self, document_ids: list[uuid.UUID], model: str
+    ) -> dict[uuid.UUID, EmbeddingCoverage]:
+        """Embedded and total chunk counts per document. Documents without chunks are absent."""
+        if not document_ids:
+            return {}
+        query = (
+            select(Chunk.document_id, func.count(ChunkEmbedding.chunk_id), func.count())
+            .select_from(Chunk)
+            .outerjoin(
+                ChunkEmbedding,
+                (ChunkEmbedding.chunk_id == Chunk.id) & (ChunkEmbedding.model == model),
+            )
+            .where(Chunk.document_id.in_(document_ids))
+            .group_by(Chunk.document_id)
+        )
+        return {
+            doc: EmbeddingCoverage(emb, total) for doc, emb, total in self._session.execute(query)
+        }
+
+    def nearest(
+        self, document_id: uuid.UUID, model: str, query_vector: list[float], *, limit: int
+    ) -> list[tuple[uuid.UUID, float]]:
+        """The document's chunks closest to ``query_vector``: ``(chunk id, cosine similarity)``,
+        most similar first. An exact scan; ties broken by reading order."""
+        distance = ChunkEmbedding.embedding.cosine_distance(query_vector)
+        query = (
+            select(Chunk.id, 1 - distance)
+            .join(ChunkEmbedding, ChunkEmbedding.chunk_id == Chunk.id)
+            .where(Chunk.document_id == document_id, ChunkEmbedding.model == model)
+            .order_by(distance, Chunk.chunk_index)
+            .limit(limit)
+        )
+        return [
+            (chunk_id, float(similarity)) for chunk_id, similarity in self._session.execute(query)
+        ]

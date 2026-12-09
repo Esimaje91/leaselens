@@ -23,6 +23,8 @@ from leaselens.ingestion.chunking import CHUNKER_VERSION, ChunkingResult, chunk_
 from leaselens.ingestion.models import ExtractedDocument
 from leaselens.ingestion.pdf_extractor import detect_warnings, extract_pages
 from leaselens.ingestion.validation import UploadLimits, check_file_bytes, open_pdf
+from leaselens.retrieval.embeddings import EmbeddingError
+from leaselens.services.embedding_service import EmbeddingService, EmbeddingStatus
 from leaselens.services.errors import DocumentNotFoundError
 from leaselens.storage.file_store import FileStore, pdf_key_for
 
@@ -49,10 +51,16 @@ class IngestResult:
 class DocumentService:
     """Use-cases for stored documents. One instance per request (it holds the request's session)."""
 
-    def __init__(self, session: Session, file_store: FileStore) -> None:
+    def __init__(
+        self,
+        session: Session,
+        file_store: FileStore,
+        embeddings: EmbeddingService | None = None,
+    ) -> None:
         self._session = session
         self._documents = DocumentRepository(session)
         self._file_store = file_store
+        self._embeddings = embeddings
 
     def ingest(self, data: bytes, *, filename: str, limits: UploadLimits) -> IngestResult:
         """Validate, extract, chunk and store a PDF. Uploading an identical file again is a no-op.
@@ -67,6 +75,7 @@ class DocumentService:
         existing = self._documents.get_by_sha256(sha256)
         if existing is not None:
             logger.info("Duplicate upload of document id=%s; returning existing", existing.id)
+            self._embed_after_ingest(existing.id)  # fills in embeddings an earlier upload missed
             return IngestResult(document=existing, created=False)
 
         extracted = _extract(data, sha256=sha256, filename=filename, limits=limits)
@@ -87,6 +96,7 @@ class DocumentService:
             if winner is None:
                 self._discard_unreferenced_file(storage_key)
                 raise
+            self._embed_after_ingest(winner.id)
             return IngestResult(document=winner, created=False)
         except Exception:
             self._session.rollback()
@@ -99,7 +109,30 @@ class DocumentService:
             sha256[:12],
             len(chunking.chunks),
         )
+        self._embed_after_ingest(document.id)
         return IngestResult(document=document, created=True)
+
+    def embedding_statuses(self, document_ids: list[uuid.UUID]) -> dict[uuid.UUID, EmbeddingStatus]:
+        if self._embeddings is None:
+            return dict.fromkeys(document_ids, EmbeddingStatus.DISABLED)
+        return self._embeddings.statuses(document_ids)
+
+    def _embed_after_ingest(self, document_id: uuid.UUID) -> None:
+        """Embed the stored document's chunks. A model failure does not fail the upload: the
+        document is already committed and keyword search works without embeddings. The failure
+        is logged, and the response's embedding_status shows the document is not embedded."""
+        if self._embeddings is None or not self._embeddings.enabled:
+            return
+        try:
+            self._embeddings.embed_document(document_id)
+        except EmbeddingError:
+            logger.warning(
+                "Document id=%s stored but not embedded; semantic search is unavailable for it "
+                "until POST /documents/%s/embeddings succeeds",
+                document_id,
+                document_id,
+                exc_info=True,
+            )
 
     def get(self, document_id: uuid.UUID) -> Document:
         document = self._documents.get(document_id, with_pages=True)

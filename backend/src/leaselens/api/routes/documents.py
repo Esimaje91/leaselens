@@ -9,7 +9,12 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, File, Query, Request, Response, UploadFile, status
 
-from leaselens.api.dependencies import DocumentServiceDep, SearchServiceDep, SettingsDep
+from leaselens.api.dependencies import (
+    DocumentServiceDep,
+    EmbeddingServiceDep,
+    SearchServiceDep,
+    SettingsDep,
+)
 from leaselens.api.uploads import read_upload, safe_display_name
 from leaselens.core.config import Settings
 from leaselens.db.models import Chunk, Document, Page
@@ -21,6 +26,7 @@ from leaselens.schemas.documents import (
     DocumentDetail,
     DocumentList,
     DocumentSummary,
+    EmbeddingReportResponse,
     ExtractionResponse,
     ExtractionWarningResponse,
     PageResponse,
@@ -28,6 +34,7 @@ from leaselens.schemas.documents import (
 from leaselens.schemas.errors import ErrorResponse
 from leaselens.schemas.search import SearchHitResponse, SearchRequest, SearchResponse
 from leaselens.services import document_service
+from leaselens.services.embedding_service import EmbeddingStatus
 from leaselens.services.search_service import SearchResult
 
 router = APIRouter(prefix="/documents", tags=["documents"])
@@ -44,6 +51,13 @@ _UPLOAD_ERRORS: dict[int | str, dict[str, Any]] = {
 }
 _NOT_FOUND: dict[int | str, dict[str, Any]] = {
     404: {"model": ErrorResponse, "description": "No document with this id."}
+}
+_EMBEDDINGS_UNAVAILABLE: dict[int | str, dict[str, Any]] = {
+    503: {
+        "model": ErrorResponse,
+        "description": "Embeddings are switched off, missing for this document, or the model "
+        "failed (codes embeddings_unavailable, embedding_failed).",
+    }
 }
 
 
@@ -75,7 +89,8 @@ def upload_document(
     response.headers["Location"] = str(
         request.url_for("get_document", document_id=result.document.id).path
     )
-    return _to_summary(result.document)
+    status_by_id = service.embedding_statuses([result.document.id])
+    return _to_summary(result.document, status_by_id[result.document.id])
 
 
 @router.get("", response_model=DocumentList, summary="List stored documents, newest first")
@@ -85,8 +100,12 @@ def list_documents(
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> DocumentList:
     documents, total = service.list_documents(limit=limit, offset=offset)
+    statuses = service.embedding_statuses([d.id for d in documents])
     return DocumentList(
-        items=[_to_summary(d) for d in documents], total=total, limit=limit, offset=offset
+        items=[_to_summary(d, statuses[d.id]) for d in documents],
+        total=total,
+        limit=limit,
+        offset=offset,
     )
 
 
@@ -98,8 +117,10 @@ def list_documents(
 )
 def get_document(document_id: uuid.UUID, service: DocumentServiceDep) -> DocumentDetail:
     document = service.get(document_id)
+    status_by_id = service.embedding_statuses([document.id])
     return DocumentDetail(
-        **_to_summary(document).model_dump(), pages=[_page(p) for p in document.pages]
+        **_to_summary(document, status_by_id[document.id]).model_dump(),
+        pages=[_page(p) for p in document.pages],
     )
 
 
@@ -119,9 +140,30 @@ def list_chunks(document_id: uuid.UUID, service: DocumentServiceDep) -> ChunkLis
 
 
 @router.post(
+    "/{document_id}/embeddings",
+    response_model=EmbeddingReportResponse,
+    responses={**_NOT_FOUND, **_EMBEDDINGS_UNAVAILABLE},
+    summary="Embed the document's chunks that have no embedding yet",
+)
+def embed_document(document_id: uuid.UUID, service: EmbeddingServiceDep) -> EmbeddingReportResponse:
+    """Needed for documents uploaded before embeddings were enabled, after an embedding failure
+    at upload, or after changing the embedding model. Safe to repeat: only missing chunks are
+    embedded."""
+    report = service.embed_document(document_id)
+    return EmbeddingReportResponse(
+        document_id=report.document_id,
+        model=report.model,
+        embedded_now=report.embedded_now,
+        embedded_chunks=report.embedded,
+        total_chunks=report.total,
+        status=report.status,
+    )
+
+
+@router.post(
     "/{document_id}/search",
     response_model=SearchResponse,
-    responses=_NOT_FOUND,
+    responses={**_NOT_FOUND, **_EMBEDDINGS_UNAVAILABLE},
     summary="Find the chunks of a document most relevant to a question",
 )
 def search_document(
@@ -166,7 +208,7 @@ def _limits(settings: Settings) -> UploadLimits:
     return UploadLimits(max_bytes=settings.max_upload_bytes, max_pages=settings.max_pages)
 
 
-def _to_summary(document: Document) -> DocumentSummary:
+def _to_summary(document: Document, embedding_status: EmbeddingStatus) -> DocumentSummary:
     return DocumentSummary(
         id=document.id,
         filename=document.filename,
@@ -176,6 +218,7 @@ def _to_summary(document: Document) -> DocumentSummary:
         total_characters=document.total_characters,
         warnings=[ExtractionWarningResponse.model_validate(w) for w in document.warnings],
         chunker_version=document.chunker_version,
+        embedding_status=embedding_status,
         created_at=document.created_at,
     )
 
@@ -201,12 +244,19 @@ def _to_search_response(result: SearchResult) -> SearchResponse:
     return SearchResponse(
         document_id=result.document_id,
         mode=result.mode,
+        retrievers=list(result.retrievers),
+        score_kind=result.score_kind,
         query_terms=list(result.query_terms),
+        notices=list(result.notices),
+        embedding_model=result.embedding_model,
+        reranker_model=result.reranker_model,
         results=[
             SearchHitResponse(
                 rank=hit.rank,
                 score=hit.score,
                 keyword_rank=hit.keyword_rank,
+                semantic_rank=hit.semantic_rank,
+                semantic_similarity=hit.semantic_similarity,
                 matched_terms=list(hit.matched_terms),
                 chunk=_chunk(hit.chunk),
             )

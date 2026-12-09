@@ -8,6 +8,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     CheckConstraint,
     Computed,
@@ -123,3 +124,21 @@ class Chunk(Base):
         CheckConstraint("page_start >= 1 AND page_end >= page_start", name="pages_ordered"),
         CheckConstraint("start_offset >= 0 AND end_offset >= 0", name="offsets_non_negative"),
     )
+
+
+class ChunkEmbedding(Base):
+    """A chunk's embedding under one model.
+
+    Keyed by (chunk, model) so vectors from several models can coexist, e.g. to compare models
+    on the same leases. The column has no fixed dimension: searches always filter by model, and
+    an exact scan over one lease's ~50 vectors needs no (dimension-bound) vector index.
+    """
+
+    __tablename__ = "chunk_embeddings"
+
+    chunk_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("chunks.id", ondelete="CASCADE"), primary_key=True
+    )
+    model: Mapped[str] = mapped_column(String(128), primary_key=True)
+    embedding: Mapped[list[float]] = mapped_column(Vector())
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

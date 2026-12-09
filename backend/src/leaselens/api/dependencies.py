@@ -11,7 +11,10 @@ from fastapi import Depends, Request
 from sqlalchemy.orm import Session
 
 from leaselens.core.config import Settings
+from leaselens.retrieval.embeddings import Embedder
+from leaselens.retrieval.rerank import Reranker
 from leaselens.services.document_service import DocumentService
+from leaselens.services.embedding_service import EmbeddingService
 from leaselens.services.search_service import SearchService
 
 
@@ -32,15 +35,40 @@ def get_db_session(request: Request) -> Iterator[Session]:
 SessionDep = Annotated[Session, Depends(get_db_session)]
 
 
-def get_document_service(request: Request, session: SessionDep) -> DocumentService:
-    return DocumentService(session, request.app.state.file_store)
+def get_embedder(request: Request) -> Embedder | None:
+    embedder: Embedder | None = request.app.state.embedder
+    return embedder
+
+
+def get_reranker(request: Request) -> Reranker | None:
+    reranker: Reranker | None = request.app.state.reranker
+    return reranker
+
+
+EmbedderDep = Annotated[Embedder | None, Depends(get_embedder)]
+RerankerDep = Annotated[Reranker | None, Depends(get_reranker)]
+
+
+def get_embedding_service(session: SessionDep, embedder: EmbedderDep) -> EmbeddingService:
+    return EmbeddingService(session, embedder)
+
+
+EmbeddingServiceDep = Annotated[EmbeddingService, Depends(get_embedding_service)]
+
+
+def get_document_service(
+    request: Request, session: SessionDep, embeddings: EmbeddingServiceDep
+) -> DocumentService:
+    return DocumentService(session, request.app.state.file_store, embeddings)
 
 
 DocumentServiceDep = Annotated[DocumentService, Depends(get_document_service)]
 
 
-def get_search_service(session: SessionDep) -> SearchService:
-    return SearchService(session)
+def get_search_service(
+    session: SessionDep, embedder: EmbedderDep, reranker: RerankerDep
+) -> SearchService:
+    return SearchService(session, embedder=embedder, reranker=reranker)
 
 
 SearchServiceDep = Annotated[SearchService, Depends(get_search_service)]
