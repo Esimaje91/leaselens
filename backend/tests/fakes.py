@@ -68,3 +68,47 @@ class ScriptedChatModel:
 class FailingChatModel(ScriptedChatModel):
     def complete_json(self, *, system: str, user: str, schema: type[T]) -> StructuredResponse[T]:
         raise LLMUnavailableError("Cannot reach the local Ollama server. Start the Ollama app.")
+
+
+class AnalysisChatModel(ScriptedChatModel):
+    """Answers key-term requests as 'stated' citing the first sentence, and flag requests with one
+    valid flag plus one stating a legal conclusion (which validation must drop)."""
+
+    def __init__(self) -> None:
+        super().__init__({}, model_id="test/analysis")
+
+    def complete_json(self, *, system: str, user: str, schema: type[T]) -> StructuredResponse[T]:
+        self.prompts.append(user)
+        match = re.search(r"\[(\d+\.\d+)\]", user)
+        first = match.group(1) if match else "0.0"
+        if "flags" in schema.model_fields:
+            answer: dict[str, Any] = {
+                "flags": [
+                    {
+                        "category": "deadline_or_penalty",
+                        "sentence_ids": [first],
+                        "reason": "A deadline applies.",
+                        "question_to_ask": "What happens if I miss it?",
+                    },
+                    {
+                        "category": "one_sided",
+                        "sentence_ids": [first],
+                        "reason": "This clause is illegal.",
+                        "question_to_ask": "Why?",
+                    },
+                ]
+            }
+        else:
+            term = {
+                "status": "stated",
+                "summary": "The lease covers this.",
+                "sentence_ids": [first],
+            }
+            # One term (per-term request) or every term at once (whole-lease request).
+            whole_lease = "status" not in schema.model_fields
+            answer = dict.fromkeys(schema.model_fields, term) if whole_lease else term
+        return StructuredResponse(
+            value=schema.model_validate(answer),
+            model=self.model_id,
+            usage=LLMUsage(prompt_tokens=100, output_tokens=10, duration_ms=1),
+        )

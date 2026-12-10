@@ -7,9 +7,12 @@ CPU-bound MuPDF parsing and blocking database calls don't stall the event loop.
 import uuid
 from typing import Annotated, Any
 
-from fastapi import APIRouter, File, Query, Request, Response, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, File, Query, Request, Response, UploadFile, status
 
+from leaselens.analysis.schema import AnalysisResult
 from leaselens.api.dependencies import (
+    AnalysisRunnerDep,
+    AnalysisServiceDep,
     DocumentServiceDep,
     EmbeddingServiceDep,
     QuestionServiceDep,
@@ -18,10 +21,11 @@ from leaselens.api.dependencies import (
 )
 from leaselens.api.uploads import read_upload, safe_display_name
 from leaselens.core.config import Settings
-from leaselens.db.models import Chunk, Document, Page
+from leaselens.db.models import Chunk, Document, LeaseAnalysis, Page
 from leaselens.ingestion.models import ChunkKind, ExtractedDocument
 from leaselens.ingestion.validation import UploadLimits
 from leaselens.qa.prompts import QA_PROMPT_VERSION
+from leaselens.schemas.analysis import AnalysisResponse
 from leaselens.schemas.documents import (
     ChunkList,
     ChunkResponse,
@@ -211,6 +215,46 @@ def ask_question(
     return _to_question_response(service.ask(document_id, request.question))
 
 
+@router.post(
+    "/{document_id}/analysis",
+    response_model=AnalysisResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    responses={
+        200: {"model": AnalysisResponse, "description": "Existing analysis (complete or running)."},
+        **_NOT_FOUND,
+        503: _LLM_ERRORS[503],
+    },
+    summary="Analyse the lease: key terms and clauses worth a closer look (runs in background)",
+)
+def start_analysis(
+    document_id: uuid.UUID,
+    response: Response,
+    background: BackgroundTasks,
+    service: AnalysisServiceDep,
+    runner: AnalysisRunnerDep,
+    refresh: Annotated[bool, Query(description="Re-run even if a result exists.")] = False,
+) -> AnalysisResponse:
+    """Starts an analysis (202) and returns immediately; poll GET .../analysis until status is
+    complete or failed. Takes a few minutes with a local model. If a result exists (or a run is in
+    progress), returns it with 200 instead, unless refresh=true. A failed analysis is retried."""
+    analysis, started = service.start(document_id, refresh=refresh)
+    if started:
+        background.add_task(runner.run, analysis.id)
+    else:
+        response.status_code = status.HTTP_200_OK
+    return _to_analysis_response(analysis)
+
+
+@router.get(
+    "/{document_id}/analysis",
+    response_model=AnalysisResponse,
+    responses={404: {"model": ErrorResponse, "description": "No document, or not analysed."}},
+    summary="Get the lease analysis and its status",
+)
+def get_analysis(document_id: uuid.UUID, service: AnalysisServiceDep) -> AnalysisResponse:
+    return _to_analysis_response(service.get(document_id))
+
+
 @router.delete(
     "/{document_id}",
     status_code=status.HTTP_204_NO_CONTENT,
@@ -340,6 +384,19 @@ def _to_question_response(result: QuestionAnswer) -> QuestionResponse:
         )
         if result.usage
         else None,
+    )
+
+
+def _to_analysis_response(analysis: LeaseAnalysis) -> AnalysisResponse:
+    return AnalysisResponse(
+        document_id=analysis.document_id,
+        status=analysis.status,  # type: ignore[arg-type]  # constrained by a CHECK constraint
+        model=analysis.model,
+        prompt_version=analysis.prompt_version,
+        started_at=analysis.started_at,
+        completed_at=analysis.completed_at,
+        error=analysis.error,
+        result=AnalysisResult.model_validate(analysis.result) if analysis.result else None,
     )
 
 

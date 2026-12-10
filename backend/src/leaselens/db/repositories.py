@@ -11,7 +11,13 @@ from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, selectinload
 
-from leaselens.db.models import TEXT_SEARCH_CONFIG, Chunk, ChunkEmbedding, Document
+from leaselens.db.models import (
+    TEXT_SEARCH_CONFIG,
+    Chunk,
+    ChunkEmbedding,
+    Document,
+    LeaseAnalysis,
+)
 
 
 class DocumentRepository:
@@ -148,3 +154,19 @@ class EmbeddingRepository:
         return [
             (chunk_id, float(similarity)) for chunk_id, similarity in self._session.execute(query)
         ]
+
+
+class AnalysisRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def get_for_document(self, document_id: uuid.UUID) -> LeaseAnalysis | None:
+        return self._session.scalar(
+            select(LeaseAnalysis).where(LeaseAnalysis.document_id == document_id)
+        )
+
+    def get(self, analysis_id: uuid.UUID) -> LeaseAnalysis | None:
+        return self._session.get(LeaseAnalysis, analysis_id)
+
+    def add(self, analysis: LeaseAnalysis) -> None:
+        self._session.add(analysis)

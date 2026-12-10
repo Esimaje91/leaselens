@@ -34,7 +34,7 @@ class OllamaChatModel:
         model: str,
         *,
         host: str = "http://localhost:11434",
-        num_ctx: int = 16384,
+        num_ctx: int = 32768,
         think: bool | str = False,
         timeout_seconds: float = 300.0,
         keep_alive: str = "10m",

@@ -24,7 +24,7 @@ answer grounded in cited evidence.
 | 1 | PDF upload and text extraction | ✅ |
 | 2 | Document processing and chunking | ✅ |
 | 3 | Retrieval and RAG | ✅ |
-| 4 | LLM lease analysis and Q&A | ⏳ (4A Q&A done) |
+| 4 | LLM lease analysis and Q&A | ✅ |
 | 5 | Evaluation framework | |
 | 6 | React frontend | |
 | 7 | Deployment and observability | |
@@ -64,6 +64,8 @@ Then open <http://localhost:8000/api/v1/health> or the interactive docs at <http
 | `GET` | `/api/v1/documents/{id}/chunks` | The lease split into clause-sized chunks: clause number and title, pages, and exact character offsets |
 | `POST` | `/api/v1/documents/{id}/search` | Find the chunks most relevant to a question: `{"query": "...", "top_k": 5, "mode": "hybrid"}`. Modes: `keyword` (BM25), `semantic` (embeddings), `hybrid` (both, fused; the default). Results carry clause, pages, offsets and each retriever's rank |
 | `POST` | `/api/v1/documents/{id}/questions` | Ask a question (`{"question": "..."}`). A local model answers from the most relevant clauses; every statement is labelled `lease_says` or `explanation`, and citations carry the lease's own sentence text with page and character offsets |
+| `POST` | `/api/v1/documents/{id}/analysis` | Analyse the lease in the background (202): 13 key terms with citations and status (`stated` / `blank_in_form` / `not_in_lease` / `unclear`), plus clauses worth a closer look. Returns the saved result (200) if there is one; `?refresh=true` re-runs |
+| `GET` | `/api/v1/documents/{id}/analysis` | The analysis status (`running` / `complete` / `failed`) and result |
 | `POST` | `/api/v1/documents/{id}/embeddings` | Embed the chunks that have no embedding yet (for documents uploaded before embeddings were enabled, or after changing the model). Safe to repeat |
 | `DELETE` | `/api/v1/documents/{id}` | Delete a document and its stored PDF |
 | `POST` | `/api/v1/documents/extract` | Extract text without storing anything |
@@ -94,6 +96,12 @@ always the lease's own wording. Statements about the lease without a valid citat
 `verified: false`, and questions the lease doesn't cover come back as `not_in_lease`. If Ollama isn't
 running, the endpoint returns 503 `llm_unavailable` saying so. See
 [ADR 0007](docs/adr/0007-local-llm-grounded-answers.md).
+
+**Lease analysis** runs in the background (a few minutes per lease) and is saved. Every key term and
+flag cites the lease; code (not just the prompt) removes legal conclusions such as "illegal", downgrades
+uncited claims to `unclear`, and warns about any figure in a summary that isn't in the cited text. Flags
+are prompts to look closer and ask questions, never legal judgments. See
+[ADR 0008](docs/adr/0008-lease-analysis.md).
 
 ## Development
 
@@ -127,6 +135,7 @@ backend/
     retrieval/     # BM25, rank fusion, embedding and reranking models behind interfaces
     llm/           # language-model interface and the Ollama implementation
     qa/            # numbered lease sentences, answer schema, citation grounding, prompts
+    analysis/      # key-term fields, safeguard checks, analysis prompts and validation
     db/            # SQLAlchemy models, session setup, repositories (queries, no commits)
     storage/       # file storage for original PDFs (local disk; swappable)
   migrations/      # Alembic database migrations

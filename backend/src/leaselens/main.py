@@ -18,6 +18,7 @@ from leaselens.core.logging import configure_logging
 from leaselens.db.session import create_db_engine, create_session_factory
 from leaselens.llm.providers import build_chat_model
 from leaselens.retrieval.providers import build_embedder, build_reranker
+from leaselens.services.analysis_service import AnalysisRunner
 from leaselens.storage.file_store import LocalFileStore
 
 logger = logging.getLogger(__name__)
@@ -53,6 +54,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.embedder = build_embedder(settings)
     app.state.reranker = build_reranker(settings)
     app.state.chat_model = build_chat_model(settings)  # no connection until first use
+    app.state.analysis_runner = AnalysisRunner(app.state.session_factory, app.state)
 
     if settings.cors_origins:
         app.add_middleware(

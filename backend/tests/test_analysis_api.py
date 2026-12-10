@@ -1,0 +1,175 @@
+"""Lease analysis over HTTP with a fake model: job lifecycle, validation, and failures.
+
+Starlette's TestClient runs background tasks before the request returns, so a POST that starts an
+analysis has finished it by the time the test continues; the POST's own response says "running".
+"""
+
+import uuid
+from collections.abc import Callable, Iterator
+from datetime import UTC, datetime
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import Engine, text
+
+from fakes import AnalysisChatModel, FailingChatModel
+from leaselens.core.config import Settings
+from leaselens.llm.base import ChatModel
+from leaselens.main import create_app
+from leaselens.retrieval.embeddings import HashingEmbedder
+from pdf_factory import SAMPLE_LEASE_PAGES, make_pdf
+
+URL = "/api/v1/documents"
+MakeClient = Callable[[ChatModel | None], TestClient]
+
+
+@pytest.fixture
+def make_client(database: Engine, test_settings: Settings) -> Iterator[MakeClient]:
+    clients: list[TestClient] = []
+
+    def make(chat_model: ChatModel | None) -> TestClient:
+        client = TestClient(create_app(test_settings))
+        client.__enter__()
+        clients.append(client)
+        app: Any = client.app
+        app.state.embedder = HashingEmbedder()
+        app.state.chat_model = chat_model
+        return client
+
+    yield make
+    for client in clients:
+        client.__exit__(None, None, None)
+
+
+def _upload(client: TestClient) -> str:
+    response = client.post(URL, files={"file": ("l.pdf", make_pdf(list(SAMPLE_LEASE_PAGES)), "")})
+    document_id: str = response.json()["id"]
+    return document_id
+
+
+def test_analysis_runs_in_the_background_and_is_saved(make_client: MakeClient) -> None:
+    model = AnalysisChatModel()
+    client = make_client(model)
+    document_id = _upload(client)
+
+    started = client.post(f"{URL}/{document_id}/analysis")
+    finished = client.get(f"{URL}/{document_id}/analysis")
+
+    assert started.status_code == 202
+    assert started.json()["status"] == "running"
+    body = finished.json()
+    assert body["status"] == "complete"
+    assert (body["model"], body["prompt_version"]) == ("test/analysis", "analysis-v2")
+    assert body["error"] is None
+    assert "not legal advice" in body["disclaimer"]
+    result = body["result"]
+    assert len(result["key_terms"]) == 13
+    rent = next(t for t in result["key_terms"] if t["key"] == "rent")
+    assert rent["status"] == "stated"
+    assert rent["citations"][0]["text"]  # the lease's own sentence
+    # One whole-lease request for the key terms, one for the clause review (4 small chunks).
+    assert result["usage"]["llm_calls"] == 2 == len(model.prompts)
+    assert model.prompts[0].startswith("Terms to extract:")
+    # The flag stating a legal conclusion was dropped, with a notice.
+    assert [f["reason"] for f in result["flags"]] == ["A deadline applies."]
+    assert any("legal conclusion" in n for n in result["notices"])
+
+
+def test_a_saved_analysis_is_returned_unless_refreshed(make_client: MakeClient) -> None:
+    model = AnalysisChatModel()
+    client = make_client(model)
+    document_id = _upload(client)
+    client.post(f"{URL}/{document_id}/analysis")
+
+    again = client.post(f"{URL}/{document_id}/analysis")
+    calls_after_reuse = len(model.prompts)
+    refreshed = client.post(f"{URL}/{document_id}/analysis", params={"refresh": True})
+
+    assert again.status_code == 200
+    assert again.json()["status"] == "complete"
+    assert calls_after_reuse == 2  # nothing re-run
+    assert refreshed.status_code == 202
+    assert len(model.prompts) == 4
+
+
+def test_model_unavailable_during_the_run_fails_the_analysis(make_client: MakeClient) -> None:
+    client = make_client(FailingChatModel({}))
+    document_id = _upload(client)
+
+    client.post(f"{URL}/{document_id}/analysis")
+    body = client.get(f"{URL}/{document_id}/analysis").json()
+
+    assert body["status"] == "failed"
+    assert "Start the Ollama app" in body["error"]
+    assert body["result"] is None
+
+
+def test_an_interrupted_run_is_reported_as_failed_and_can_be_restarted(
+    make_client: MakeClient, database: Engine
+) -> None:
+    client = make_client(AnalysisChatModel())
+    document_id = _upload(client)
+    with database.begin() as connection:  # a 'running' row left behind by a stopped server
+        connection.execute(
+            text(
+                "INSERT INTO lease_analyses (id, document_id, status, model, prompt_version, "
+                "started_at) VALUES (:id, :doc, 'running', 'm', 'analysis-v1', :now)"
+            ),
+            {"id": uuid.uuid4(), "doc": document_id, "now": datetime.now(UTC)},
+        )
+
+    body = client.get(f"{URL}/{document_id}/analysis").json()
+    restarted = client.post(f"{URL}/{document_id}/analysis")
+
+    assert (body["status"], body["error"]) == (
+        "failed",
+        "The analysis was interrupted (the server stopped). Start it again.",
+    )
+    assert restarted.status_code == 202
+    assert client.get(f"{URL}/{document_id}/analysis").json()["status"] == "complete"
+
+
+def test_errors(make_client: MakeClient, database: Engine) -> None:
+    client = make_client(AnalysisChatModel())
+    document_id = _upload(client)
+    unknown = "00000000-0000-0000-0000-000000000000"
+
+    assert client.post(f"{URL}/{unknown}/analysis").status_code == 404
+    not_analysed = client.get(f"{URL}/{document_id}/analysis")
+    assert not_analysed.status_code == 404
+    assert not_analysed.json()["error"]["code"] == "analysis_not_found"
+
+    off = make_client(None)
+    response = off.post(f"{URL}/{document_id}/analysis")
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "llm_unavailable"
+
+
+def test_deleting_the_document_deletes_its_analysis(
+    make_client: MakeClient, database: Engine
+) -> None:
+    client = make_client(AnalysisChatModel())
+    document_id = _upload(client)
+    client.post(f"{URL}/{document_id}/analysis")
+
+    client.delete(f"{URL}/{document_id}")
+
+    with database.connect() as connection:
+        assert connection.scalar(text("SELECT count(*) FROM lease_analyses")) == 0
+
+
+def test_long_leases_fall_back_to_one_request_per_term(
+    make_client: MakeClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("leaselens.analysis.analyser.WHOLE_LEASE_MAX_CHARS", 10)
+    model = AnalysisChatModel()
+    client = make_client(model)
+    document_id = _upload(client)
+
+    client.post(f"{URL}/{document_id}/analysis")
+    result = client.get(f"{URL}/{document_id}/analysis").json()["result"]
+
+    assert result["usage"]["llm_calls"] == 14  # 13 terms + 1 clause review
+    assert "each key term was looked up separately" in " ".join(result["notices"])
+    assert {t["status"] for t in result["key_terms"]} == {"stated"}

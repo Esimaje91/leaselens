@@ -83,7 +83,8 @@ class Settings(BaseSettings):
     ollama_host: str = Field(default="http://localhost:11434", pattern=r"^https?://")
     # Context window requested from Ollama, in tokens. Prompts that fill it are rejected
     # rather than silently truncated. More context needs more memory.
-    llm_num_ctx: int = Field(default=16384, ge=2048, le=262144)
+    # 32,768 fits a ~20-page lease in one request (key-term analysis).
+    llm_num_ctx: int = Field(default=32768, ge=2048, le=262144)
     # Let reasoning models think before answering: slower, sometimes better.
     llm_think: bool = False
     llm_timeout_seconds: float = Field(default=300.0, gt=0)

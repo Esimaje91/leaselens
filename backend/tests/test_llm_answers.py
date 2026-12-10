@@ -80,7 +80,7 @@ def leases(
 def test_answers_cite_the_right_clause_and_admit_gaps(
     session: Session, embedder: FastEmbedEmbedder, leases: dict[str, uuid.UUID], model_name: str
 ) -> None:
-    model = OllamaChatModel(model_name, think=THINK, num_ctx=16384)
+    model = OllamaChatModel(model_name, think=THINK)
     service = QuestionService(session, SearchService(session, embedder=embedder), model, top_k=8)
 
     correct, failures, seconds, unverified, invalid = 0, [], [], 0, 0

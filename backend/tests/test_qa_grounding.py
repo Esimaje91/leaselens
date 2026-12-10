@@ -32,6 +32,8 @@ class FakeChunk:
     section_number: str | None = "7"
     section_title: str | None = "Security Deposit"
     chunk_index: int = 0
+    part: int = 1
+    part_count: int = 1
     id: uuid.UUID = CHUNK_ID
 
 
@@ -46,11 +48,24 @@ def test_sentences_split_at_terminal_punctuation_across_lines() -> None:
     text = "7. Security Deposit. Tenant pays $500;\nit is returned within 30 days. Questions?"
 
     assert _texts(text) == [
-        "7.",
-        "Security Deposit.",
+        "7. Security Deposit.",  # not split after the clause number
         "Tenant pays $500;",
         "it is returned within 30 days.",
         "Questions?",
+    ]
+
+
+def test_list_markers_do_not_end_sentences() -> None:
+    text = (
+        "The Tenant agrees to: a. Keep the unit clean; b. Pay rent. (c). Report damage. "
+        "iv. Be nice."
+    )
+
+    assert _texts(text) == [
+        "The Tenant agrees to: a. Keep the unit clean;",
+        "b. Pay rent.",
+        "(c). Report damage.",
+        "iv. Be nice.",
     ]
 
 
@@ -101,7 +116,7 @@ def test_sentences_carry_exact_page_offsets() -> None:
     for sentence in source.sentences:
         assert sentence.start.page == sentence.end.page == 1
         assert page[sentence.start.offset : sentence.end.offset] == sentence.text
-    assert [s.id for s in source.sentences] == ["1.1", "1.2", "1.3", "1.4"]
+    assert [s.id for s in source.sentences] == ["1.1", "1.2", "1.3"]
 
 
 def test_rendered_sources_show_heading_ids_and_single_line_sentences() -> None:

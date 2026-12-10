@@ -17,8 +17,11 @@ from typing import Protocol
 MAX_SENTENCE_CHARS = 400
 
 # A sentence ends at . ; ? or ! followed by whitespace. Over-splitting (e.g. after "No.") only
-# makes citations finer, so the rule stays simple.
+# makes citations finer, so the rule stays simple, with one exception below.
 _SENTENCE_END = re.compile(r"(?<=[.;?!])\s+")
+# ...except after a list or clause marker ("7.", "a.", "(b).", "iv."): splitting there leaves a
+# "sentence" that is only a marker ("The Tenant agrees to: a."), which reads as a defect.
+_LIST_MARKER_BEFORE = re.compile(r"(?:^|[\s(:])\(?(?:\d{1,2}|[A-Za-z]|[ivxIVX]{2,4})(?:\)\.?|\.)$")
 
 
 class ChunkLike(Protocol):
@@ -30,6 +33,10 @@ class ChunkLike(Protocol):
     def section_number(self) -> str | None: ...
     @property
     def section_title(self) -> str | None: ...
+    @property
+    def part(self) -> int: ...
+    @property
+    def part_count(self) -> int: ...
     @property
     def page_start(self) -> int: ...
     @property
@@ -71,7 +78,8 @@ class Source:
             if chunk.page_start == chunk.page_end
             else f"pages {chunk.page_start}-{chunk.page_end}"
         )
-        return f"{label}{title} ({pages})"
+        part = f", part {chunk.part} of {chunk.part_count}" if chunk.part_count > 1 else ""
+        return f"{label}{title} ({pages}{part})"
 
 
 def split_sentences(text: str) -> list[tuple[int, int]]:
@@ -79,7 +87,10 @@ def split_sentences(text: str) -> list[tuple[int, int]]:
     line breaks, then hard-wrapped, so every citable unit stays short."""
     spans: list[tuple[int, int]] = []
     position = 0
-    for match in [*_SENTENCE_END.finditer(text), None]:
+    boundaries = [
+        m for m in _SENTENCE_END.finditer(text) if not _LIST_MARKER_BEFORE.search(text[: m.start()])
+    ]
+    for match in [*boundaries, None]:
         end = match.start() if match else len(text)
         spans.extend(_limit_length(text, position, end))
         position = match.end() if match else len(text)

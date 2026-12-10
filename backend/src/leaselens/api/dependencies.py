@@ -14,6 +14,7 @@ from leaselens.core.config import Settings
 from leaselens.llm.base import ChatModel
 from leaselens.retrieval.embeddings import Embedder
 from leaselens.retrieval.rerank import Reranker
+from leaselens.services.analysis_service import AnalysisRunner, AnalysisService
 from leaselens.services.document_service import DocumentService
 from leaselens.services.embedding_service import EmbeddingService
 from leaselens.services.question_service import QuestionService
@@ -94,3 +95,18 @@ def get_question_service(
 
 
 QuestionServiceDep = Annotated[QuestionService, Depends(get_question_service)]
+
+
+def get_analysis_runner(request: Request) -> AnalysisRunner:
+    runner: AnalysisRunner = request.app.state.analysis_runner
+    return runner
+
+
+AnalysisRunnerDep = Annotated[AnalysisRunner, Depends(get_analysis_runner)]
+
+
+def get_analysis_service(session: SessionDep, runner: AnalysisRunnerDep) -> AnalysisService:
+    return AnalysisService(session, runner)
+
+
+AnalysisServiceDep = Annotated[AnalysisService, Depends(get_analysis_service)]

@@ -41,7 +41,7 @@ the guarantee ourselves (decision 3).
    through its pages' lines, skipping repeated headers and footers (ADR 0004), gives every sentence an
    exact (page, offset), ready for highlighting in the frontend.
 5. **The context-length trap.** Ollama silently drops the start of a prompt longer than `num_ctx`. We
-   set `num_ctx` explicitly (16,384 by default) and reject a prompt that fills it, so we never answer
+   set `num_ctx` explicitly (16,384 at first; 32,768 since ADR 0008) and reject a prompt that fills it, so we never answer
    from a truncated lease. A typical question uses about 3,000 tokens.
 6. **If no chunk is retrieved, the model is not asked**, and the answer is "not in lease", so it can't
    answer from nothing.
@@ -83,7 +83,7 @@ qwen3.5:9b already passes clearly and is the smallest (7.6 GB), it is the defaul
 - 30 developer-written questions are a sanity check, not an evaluation.
 - Answers take about 10 s on an M5 with 24 GB; the first question after the model unloads (10 minutes
   idle) also pays its load time.
-- The sentence splitter breaks at list markers such as "a.", which can make a citation a fragment
-  ("The Tenant agrees to: a.").
+- ~~The sentence splitter breaks at list markers~~: fixed in ADR 0008. After that change (and the
+  larger 32k context the analysis needs), the median answer time is ~14 s; accuracy is unchanged.
 - The model holds ~8 GB of memory while loaded, next to the embedding model and Postgres.
 - Thinking mode (`LEASELENS_LLM_THINK=true`) has not been measured yet.
