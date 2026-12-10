@@ -35,6 +35,11 @@ class RerankerProvider(StrEnum):
     NONE = "none"
 
 
+class LLMProvider(StrEnum):
+    OLLAMA = "ollama"  # a model served by the local Ollama app
+    NONE = "none"  # question answering and analysis switched off
+
+
 class Settings(BaseSettings):
     """Validated application settings.
 
@@ -71,6 +76,19 @@ class Settings(BaseSettings):
     # Downloaded model files (git-ignored). fastembed's own default is the system temp directory,
     # which the OS may clear, forcing a re-download.
     model_cache_dir: Path = Path("data/models")
+
+    # --- Language model (Phase 4) ---
+    llm_provider: LLMProvider = LLMProvider.OLLAMA
+    llm_model: str = Field(default="qwen3.5:9b", min_length=1)
+    ollama_host: str = Field(default="http://localhost:11434", pattern=r"^https?://")
+    # Context window requested from Ollama, in tokens. Prompts that fill it are rejected
+    # rather than silently truncated. More context needs more memory.
+    llm_num_ctx: int = Field(default=16384, ge=2048, le=262144)
+    # Let reasoning models think before answering: slower, sometimes better.
+    llm_think: bool = False
+    llm_timeout_seconds: float = Field(default=300.0, gt=0)
+    # How many retrieved chunks a question is answered from.
+    qa_top_k: int = Field(default=8, ge=1, le=20)
 
     # --- Document upload limits (Phase 1) ---
     max_upload_size_mb: int = Field(default=20, gt=0, le=100)

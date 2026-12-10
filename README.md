@@ -24,7 +24,7 @@ answer grounded in cited evidence.
 | 1 | PDF upload and text extraction | ✅ |
 | 2 | Document processing and chunking | ✅ |
 | 3 | Retrieval and RAG | ✅ |
-| 4 | LLM lease analysis and Q&A | |
+| 4 | LLM lease analysis and Q&A | ⏳ (4A Q&A done) |
 | 5 | Evaluation framework | |
 | 6 | React frontend | |
 | 7 | Deployment and observability | |
@@ -32,13 +32,14 @@ answer grounded in cited evidence.
 ## Tech stack
 
 Python 3.12 · FastAPI · Pydantic · PyMuPDF · PostgreSQL 17 + pgvector · SQLAlchemy 2 · Alembic ·
-fastembed (local ONNX embedding and reranking models) · Docker Compose · uv · pytest · ruff · mypy.
-Later phases add an LLM provider abstraction and React + TypeScript + Tailwind.
+fastembed (local ONNX embedding and reranking models) · Ollama (local language model) · Docker Compose ·
+uv · pytest · ruff · mypy. Later phases add React + TypeScript + Tailwind.
 
 ## Getting started
 
 Prerequisites: [uv](https://docs.astral.sh/uv/getting-started/installation/) (it installs the right Python
-for you) and [Docker](https://www.docker.com/products/docker-desktop/).
+for you), [Docker](https://www.docker.com/products/docker-desktop/), and, for questions,
+[Ollama](https://ollama.com/download) with the model downloaded: `ollama pull qwen3.5:9b` (7.6 GB).
 
 ```bash
 docker compose up -d         # from the repo root: start PostgreSQL (dev + test databases)
@@ -62,6 +63,7 @@ Then open <http://localhost:8000/api/v1/health> or the interactive docs at <http
 | `GET` | `/api/v1/documents/{id}` | A stored document with the text of every page |
 | `GET` | `/api/v1/documents/{id}/chunks` | The lease split into clause-sized chunks: clause number and title, pages, and exact character offsets |
 | `POST` | `/api/v1/documents/{id}/search` | Find the chunks most relevant to a question: `{"query": "...", "top_k": 5, "mode": "hybrid"}`. Modes: `keyword` (BM25), `semantic` (embeddings), `hybrid` (both, fused; the default). Results carry clause, pages, offsets and each retriever's rank |
+| `POST` | `/api/v1/documents/{id}/questions` | Ask a question (`{"question": "..."}`). A local model answers from the most relevant clauses; every statement is labelled `lease_says` or `explanation`, and citations carry the lease's own sentence text with page and character offsets |
 | `POST` | `/api/v1/documents/{id}/embeddings` | Embed the chunks that have no embedding yet (for documents uploaded before embeddings were enabled, or after changing the model). Safe to repeat |
 | `DELETE` | `/api/v1/documents/{id}` | Delete a document and its stored PDF |
 | `POST` | `/api/v1/documents/extract` | Extract text without storing anything |
@@ -86,6 +88,13 @@ embedding fails at upload, the upload still succeeds and hybrid search falls bac
 says so in `notices`. An optional reranker (`LEASELENS_RERANKER=local`) improves ranking at about 0.5 s
 per search; see [ADR 0006](docs/adr/0006-semantic-and-hybrid-retrieval.md).
 
+**Questions are answered locally too**, by `qwen3.5:9b` running in the Ollama app (about 10 s per
+answer). The model cites lease sentences by ID and our code attaches the actual text, so a citation is
+always the lease's own wording. Statements about the lease without a valid citation are marked
+`verified: false`, and questions the lease doesn't cover come back as `not_in_lease`. If Ollama isn't
+running, the endpoint returns 503 `llm_unavailable` saying so. See
+[ADR 0007](docs/adr/0007-local-llm-grounded-answers.md).
+
 ## Development
 
 All commands run from `backend/`. Tests need the database container running (`docker compose up -d`);
@@ -94,6 +103,7 @@ they use a separate `leaselens_test` database and never touch development data.
 ```bash
 uv run pytest                # tests (offline; real ML models are never loaded)
 uv run pytest -m model -s    # retrieval quality with the real local models (downloads them once)
+uv run pytest -m llm -s      # answer quality with the local language model (Ollama must be running)
 uv run ruff check .          # lint
 uv run ruff format .         # format
 uv run mypy src tests        # type-check (strict)
@@ -115,6 +125,8 @@ backend/
     services/      # use-cases orchestrating the layers below; no HTTP
     ingestion/     # PDF validation, page/line extraction, clause chunking
     retrieval/     # BM25, rank fusion, embedding and reranking models behind interfaces
+    llm/           # language-model interface and the Ollama implementation
+    qa/            # numbered lease sentences, answer schema, citation grounding, prompts
     db/            # SQLAlchemy models, session setup, repositories (queries, no commits)
     storage/       # file storage for original PDFs (local disk; swappable)
   migrations/      # Alembic database migrations

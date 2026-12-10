@@ -11,10 +11,12 @@ from fastapi import Depends, Request
 from sqlalchemy.orm import Session
 
 from leaselens.core.config import Settings
+from leaselens.llm.base import ChatModel
 from leaselens.retrieval.embeddings import Embedder
 from leaselens.retrieval.rerank import Reranker
 from leaselens.services.document_service import DocumentService
 from leaselens.services.embedding_service import EmbeddingService
+from leaselens.services.question_service import QuestionService
 from leaselens.services.search_service import SearchService
 
 
@@ -72,3 +74,23 @@ def get_search_service(
 
 
 SearchServiceDep = Annotated[SearchService, Depends(get_search_service)]
+
+
+def get_chat_model(request: Request) -> ChatModel | None:
+    chat_model: ChatModel | None = request.app.state.chat_model
+    return chat_model
+
+
+ChatModelDep = Annotated[ChatModel | None, Depends(get_chat_model)]
+
+
+def get_question_service(
+    session: SessionDep,
+    search: SearchServiceDep,
+    chat_model: ChatModelDep,
+    settings: SettingsDep,
+) -> QuestionService:
+    return QuestionService(session, search, chat_model, top_k=settings.qa_top_k)
+
+
+QuestionServiceDep = Annotated[QuestionService, Depends(get_question_service)]

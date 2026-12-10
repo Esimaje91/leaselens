@@ -12,6 +12,7 @@ from fastapi import APIRouter, File, Query, Request, Response, UploadFile, statu
 from leaselens.api.dependencies import (
     DocumentServiceDep,
     EmbeddingServiceDep,
+    QuestionServiceDep,
     SearchServiceDep,
     SettingsDep,
 )
@@ -20,6 +21,7 @@ from leaselens.core.config import Settings
 from leaselens.db.models import Chunk, Document, Page
 from leaselens.ingestion.models import ChunkKind, ExtractedDocument
 from leaselens.ingestion.validation import UploadLimits
+from leaselens.qa.prompts import QA_PROMPT_VERSION
 from leaselens.schemas.documents import (
     ChunkList,
     ChunkResponse,
@@ -32,9 +34,17 @@ from leaselens.schemas.documents import (
     PageResponse,
 )
 from leaselens.schemas.errors import ErrorResponse
+from leaselens.schemas.questions import (
+    CitationResponse,
+    QuestionRequest,
+    QuestionResponse,
+    StatementResponse,
+    UsageResponse,
+)
 from leaselens.schemas.search import SearchHitResponse, SearchRequest, SearchResponse
 from leaselens.services import document_service
 from leaselens.services.embedding_service import EmbeddingStatus
+from leaselens.services.question_service import QuestionAnswer
 from leaselens.services.search_service import SearchResult
 
 router = APIRouter(prefix="/documents", tags=["documents"])
@@ -51,6 +61,17 @@ _UPLOAD_ERRORS: dict[int | str, dict[str, Any]] = {
 }
 _NOT_FOUND: dict[int | str, dict[str, Any]] = {
     404: {"model": ErrorResponse, "description": "No document with this id."}
+}
+_LLM_ERRORS: dict[int | str, dict[str, Any]] = {
+    502: {
+        "model": ErrorResponse,
+        "description": "The model's reply was unusable (llm_bad_output).",
+    },
+    503: {
+        "model": ErrorResponse,
+        "description": "The language model is switched off, not running, or not downloaded "
+        "(llm_unavailable).",
+    },
 }
 _EMBEDDINGS_UNAVAILABLE: dict[int | str, dict[str, Any]] = {
     503: {
@@ -175,6 +196,21 @@ def search_document(
     return _to_search_response(result)
 
 
+@router.post(
+    "/{document_id}/questions",
+    response_model=QuestionResponse,
+    responses={**_NOT_FOUND, **_LLM_ERRORS},
+    summary="Ask a question about the lease; the answer cites the lease's sentences",
+)
+def ask_question(
+    document_id: uuid.UUID, request: QuestionRequest, service: QuestionServiceDep
+) -> QuestionResponse:
+    """Answered by a local language model from the most relevant parts of the lease. Every
+    citation's text is the lease's own text, looked up by sentence ID; statements about the lease
+    without a valid citation are marked unverified."""
+    return _to_question_response(service.ask(document_id, request.question))
+
+
 @router.delete(
     "/{document_id}",
     status_code=status.HTTP_204_NO_CONTENT,
@@ -262,6 +298,48 @@ def _to_search_response(result: SearchResult) -> SearchResponse:
             )
             for hit in result.hits
         ],
+    )
+
+
+def _to_question_response(result: QuestionAnswer) -> QuestionResponse:
+    chunks = {source.chunk.id: source.chunk for source in result.sources}
+    return QuestionResponse(
+        document_id=result.document_id,
+        status=result.answer.status,
+        grounded=result.answer.grounded,
+        statements=[
+            StatementResponse(
+                text=statement.text,
+                kind=statement.kind,
+                verified=statement.verified,
+                citations=[
+                    CitationResponse(
+                        sentence_id=sentence.id,
+                        text=sentence.text,
+                        chunk_index=chunks[sentence.chunk_id].chunk_index,
+                        section_number=chunks[sentence.chunk_id].section_number,
+                        section_title=chunks[sentence.chunk_id].section_title,
+                        page_start=sentence.start.page,
+                        start_offset=sentence.start.offset,
+                        page_end=sentence.end.page,
+                        end_offset=sentence.end.offset,
+                    )
+                    for sentence in statement.citations
+                ],
+            )
+            for statement in result.answer.statements
+        ],
+        notices=list(result.notices),
+        model=result.model,
+        prompt_version=QA_PROMPT_VERSION,
+        retrievers=list(result.retrieval.retrievers),
+        usage=UsageResponse(
+            prompt_tokens=result.usage.prompt_tokens,
+            output_tokens=result.usage.output_tokens,
+            duration_ms=result.usage.duration_ms,
+        )
+        if result.usage
+        else None,
     )
 
 

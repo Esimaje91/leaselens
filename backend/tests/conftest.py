@@ -17,7 +17,13 @@ from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
-from leaselens.core.config import EmbeddingProvider, Environment, Settings, get_settings
+from leaselens.core.config import (
+    EmbeddingProvider,
+    Environment,
+    LLMProvider,
+    Settings,
+    get_settings,
+)
 from leaselens.main import create_app
 
 # Read once at import, before the autouse fixture below clears LEASELENS_* variables.
@@ -50,6 +56,7 @@ def test_settings(tmp_path: Path) -> Settings:
         storage_dir=tmp_path / "uploads",
         # Tests never load real models; tests that need embeddings inject a fake embedder.
         embedding_provider=EmbeddingProvider.NONE,
+        llm_provider=LLMProvider.NONE,
         model_cache_dir=tmp_path / "models",
     )
 

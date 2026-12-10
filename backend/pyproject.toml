@@ -7,6 +7,7 @@ dependencies = [
     "alembic>=1.14",
     "fastapi>=0.115",
     "fastembed>=0.9,<0.10",
+    "ollama>=0.6,<1",
     "pgvector>=0.5,<0.6",
     "psycopg[binary]>=3.2",
     "pydantic-settings>=2.6",
@@ -34,9 +35,10 @@ packages = ["src/leaselens"]
 # --- pytest -----------------------------------------------------------------
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = ["-ra", "--strict-markers", "--strict-config", "-m", "not model"]
+addopts = ["-ra", "--strict-markers", "--strict-config", "-m", "not model and not llm"]
 markers = [
     "model: runs real local ML models (downloads them on first run); opt in with `pytest -m model`",
+    "llm: runs a real local language model via Ollama (must be running); opt in with `pytest -m llm`",
 ]
 filterwarnings = [
     # PyMuPDF's SWIG-generated bindings trigger this on import under Python 3.12+; harmless.

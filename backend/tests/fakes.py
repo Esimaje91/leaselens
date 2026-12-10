@@ -1,7 +1,11 @@
-"""Test doubles for the embedding and reranking interfaces."""
+"""Test doubles for the embedding, reranking and language-model interfaces."""
 
+import json
+import re
 from collections.abc import Sequence
+from typing import Any
 
+from leaselens.llm.base import LLMUnavailableError, LLMUsage, StructuredResponse, T
 from leaselens.retrieval.embeddings import EmbeddingError, HashingEmbedder
 from leaselens.retrieval.rerank import RerankError
 
@@ -33,3 +37,34 @@ class WordReranker:
 class FailingReranker(WordReranker):
     def score(self, query: str, texts: Sequence[str]) -> list[float]:
         raise RerankError("The reranking model failed.")
+
+
+class ScriptedChatModel:
+    """Returns a fixed answer; ``{first_id}`` in statement IDs is replaced by the first sentence ID
+    shown in the prompt. Records the prompts it saw."""
+
+    def __init__(self, answer: dict[str, Any], model_id: str = "test/scripted") -> None:
+        self._answer = answer
+        self._model_id = model_id
+        self.prompts: list[str] = []
+
+    @property
+    def model_id(self) -> str:
+        return self._model_id
+
+    def complete_json(self, *, system: str, user: str, schema: type[T]) -> StructuredResponse[T]:
+        self.prompts.append(user)
+        first_id = re.search(r"\[(\d+\.\d+)\]", user)
+        rendered = json.dumps(self._answer).replace(
+            "{first_id}", first_id.group(1) if first_id else ""
+        )
+        return StructuredResponse(
+            value=schema.model_validate_json(rendered),
+            model=self._model_id,
+            usage=LLMUsage(prompt_tokens=123, output_tokens=45, duration_ms=6),
+        )
+
+
+class FailingChatModel(ScriptedChatModel):
+    def complete_json(self, *, system: str, user: str, schema: type[T]) -> StructuredResponse[T]:
+        raise LLMUnavailableError("Cannot reach the local Ollama server. Start the Ollama app.")

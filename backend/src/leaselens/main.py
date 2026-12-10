@@ -16,6 +16,7 @@ from leaselens.api.router import api_router
 from leaselens.core.config import Settings, get_settings
 from leaselens.core.logging import configure_logging
 from leaselens.db.session import create_db_engine, create_session_factory
+from leaselens.llm.providers import build_chat_model
 from leaselens.retrieval.providers import build_embedder, build_reranker
 from leaselens.storage.file_store import LocalFileStore
 
@@ -51,6 +52,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Models load lazily on first use, so building these is cheap and needs no network.
     app.state.embedder = build_embedder(settings)
     app.state.reranker = build_reranker(settings)
+    app.state.chat_model = build_chat_model(settings)  # no connection until first use
 
     if settings.cors_origins:
         app.add_middleware(
@@ -65,11 +67,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(api_router, prefix=settings.api_prefix)
 
     logger.info(
-        "Created %s v%s (environment=%s, embeddings=%s, reranker=%s)",
+        "Created %s v%s (environment=%s, embeddings=%s, reranker=%s, llm=%s)",
         settings.app_name,
         __version__,
         settings.environment,
         settings.embedding_provider,
         settings.reranker,
+        f"{settings.llm_provider}:{settings.llm_model}",
     )
     return app
