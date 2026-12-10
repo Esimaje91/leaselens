@@ -1,0 +1,1410 @@
+# LeaseLens retrieval and question-answering evaluation set.
+#
+# Fields per question:
+#   id        unique, stable (never reuse an id for a different question)
+#   lease     key into [leases]
+#   question  as a renter would ask it
+#   type      answerable | partially | absent
+#               answerable: the lease answers it (possibly "the amount is left blank")
+#               partially:  the lease covers part of it, or only by implication
+#               absent:     the lease does not address it (checked by word search)
+#   style     lease_vocabulary (uses the lease's own words) | paraphrase (everyday words)
+#   gold      clause numbers that answer it, as numbered in the lease ("preamble" = text before
+#             clause 1). Any one of them counts as a correct citation. Empty for absent questions.
+#   split     dev (look at it while improving the system) | test (held out: report only)
+#   author    assistant | user
+#   notes     optional
+#
+# Questions marked "seen in development" were used to tune Phases 3-4, so they are all in dev.
+# Gold labels were taken from the lease text, not from system output. Edit with care: change the
+# version below whenever a question or label changes, so results stay comparable.
+
+version = "qa-2026-12-10"
+
+[leases.ftc]
+file = "tests/fixtures/leases/ftc-sample-rental-agreement.pdf"
+sha256 = "c958ef9b776a43005a9e5432d25f92a817d188edfb5736010159ad3151e96c32"
+
+[leases.hud]
+file = "tests/fixtures/leases/hud-90105a-model-lease.pdf"
+sha256 = "8c0f96c59c3a2d14e07c75ba2a60a226559e38b3297b07a3c3b9cb245111e3e6"
+
+[leases.georgia]
+file = "tests/fixtures/leases/georgia-hud-92236-fillable.pdf"
+sha256 = "876fa3ec96c44fd42197ce9863943c7f9c94872345f87f8ce484360a35b937eb"
+
+# --- FTC sample rental agreement (filled in) -----------------------------------------------------
+[[questions]]
+id = "ftc-01"
+lease = "ftc"
+question = "security deposit"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["7"]
+split = "dev"
+author = "assistant"
+notes = "seen in development"
+
+[[questions]]
+id = "ftc-02"
+lease = "ftc"
+question = "pets"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["13"]
+split = "dev"
+author = "assistant"
+notes = "seen in development"
+
+[[questions]]
+id = "ftc-03"
+lease = "ftc"
+question = "returned check"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["6"]
+split = "dev"
+author = "assistant"
+notes = "seen in development"
+
+[[questions]]
+id = "ftc-04"
+lease = "ftc"
+question = "when is rent due"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["2", "5"]
+split = "dev"
+author = "assistant"
+notes = "seen in development"
+
+[[questions]]
+id = "ftc-05"
+lease = "ftc"
+question = "Can my landlord keep my deposit for cleaning?"
+type = "answerable"
+style = "paraphrase"
+gold = ["7", "8"]
+split = "dev"
+author = "assistant"
+notes = "seen in development"
+
+[[questions]]
+id = "ftc-06"
+lease = "ftc"
+question = "Can I have a cat?"
+type = "answerable"
+style = "paraphrase"
+gold = ["13"]
+split = "dev"
+author = "assistant"
+notes = "seen in development"
+
+[[questions]]
+id = "ftc-07"
+lease = "ftc"
+question = "What if my check bounces?"
+type = "answerable"
+style = "paraphrase"
+gold = ["6"]
+split = "dev"
+author = "assistant"
+notes = "seen in development"
+
+[[questions]]
+id = "ftc-08"
+lease = "ftc"
+question = "Who pays for electricity and water?"
+type = "answerable"
+style = "paraphrase"
+gold = ["11"]
+split = "dev"
+author = "assistant"
+notes = "seen in development"
+
+[[questions]]
+id = "ftc-09"
+lease = "ftc"
+question = "Can I keep my car in the garage?"
+type = "answerable"
+style = "paraphrase"
+gold = ["10"]
+split = "dev"
+author = "assistant"
+notes = "seen in development"
+
+[[questions]]
+id = "ftc-10"
+lease = "ftc"
+question = "Who is responsible for snow removal?"
+type = "absent"
+style = "paraphrase"
+gold = []
+split = "dev"
+author = "assistant"
+notes = "seen in development; 'snow' not in the lease"
+
+[[questions]]
+id = "ftc-11"
+lease = "ftc"
+question = "Is internet included in the rent?"
+type = "partially"
+style = "paraphrase"
+gold = ["11"]
+split = "dev"
+author = "assistant"
+notes = "seen in development (labelled absent in Phase 4: corrected). 'Internet' is not named, but §11 makes the tenant pay all utilities and services not listed as the landlord's."
+
+[[questions]]
+id = "ftc-12"
+lease = "ftc"
+question = "How much is the monthly rent?"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["2"]
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "ftc-13"
+lease = "ftc"
+question = "When does the lease start and end?"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["1"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "ftc-14"
+lease = "ftc"
+question = "What happens when the one-year term is over?"
+type = "answerable"
+style = "paraphrase"
+gold = ["1"]
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "ftc-15"
+lease = "ftc"
+question = "How much notice do I need to give if I don't want to stay after the lease ends?"
+type = "answerable"
+style = "paraphrase"
+gold = ["1"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "ftc-16"
+lease = "ftc"
+question = "What forms of payment can I use for rent?"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["3", "6"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "ftc-17"
+lease = "ftc"
+question = "Where do I send my rent?"
+type = "answerable"
+style = "paraphrase"
+gold = ["4"]
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "ftc-18"
+lease = "ftc"
+question = "Is there a grace period for late rent?"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["5"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "ftc-19"
+lease = "ftc"
+question = "Will I earn interest on my deposit?"
+type = "answerable"
+style = "paraphrase"
+gold = ["7"]
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "ftc-20"
+lease = "ftc"
+question = "How long does the landlord have to give my deposit back?"
+type = "answerable"
+style = "paraphrase"
+gold = ["7"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "ftc-21"
+lease = "ftc"
+question = "Can I use my deposit to pay my last month's rent?"
+type = "answerable"
+style = "paraphrase"
+gold = ["7"]
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "ftc-22"
+lease = "ftc"
+question = "Is there a cleaning fee when I move out?"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["8"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "ftc-23"
+lease = "ftc"
+question = "How many cars am I allowed?"
+type = "answerable"
+style = "paraphrase"
+gold = ["10"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "ftc-24"
+lease = "ftc"
+question = "Can I park a boat or a trailer on the premises?"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["10"]
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "ftc-25"
+lease = "ftc"
+question = "What should I do if the roof starts leaking?"
+type = "answerable"
+style = "paraphrase"
+gold = ["12"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "ftc-26"
+lease = "ftc"
+question = "Do I pay more each month if I have a pet?"
+type = "answerable"
+style = "paraphrase"
+gold = ["13"]
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "ftc-27"
+lease = "ftc"
+question = "Does a guide dog count as a pet?"
+type = "answerable"
+style = "paraphrase"
+gold = ["13"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "ftc-28"
+lease = "ftc"
+question = "What happens if I take the landlord's furniture with me?"
+type = "answerable"
+style = "paraphrase"
+gold = ["9"]
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "ftc-29"
+lease = "ftc"
+question = "Who is the landlord?"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["preamble"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "ftc-30"
+lease = "ftc"
+question = "What is the address of the apartment I'm renting?"
+type = "answerable"
+style = "paraphrase"
+gold = ["preamble"]
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "ftc-31"
+lease = "ftc"
+question = "Can I sublet my apartment?"
+type = "absent"
+style = "lease_vocabulary"
+gold = []
+split = "dev"
+author = "assistant"
+notes = "'sublet'/'assign' not in the lease"
+
+[[questions]]
+id = "ftc-32"
+lease = "ftc"
+question = "Does the landlord have to give notice before coming into my apartment?"
+type = "absent"
+style = "paraphrase"
+gold = []
+split = "test"
+author = "assistant"
+notes = "no entry clause; §7 mentions an inspection only after the tenant has vacated"
+
+[[questions]]
+id = "ftc-33"
+lease = "ftc"
+question = "Is smoking allowed in the apartment?"
+type = "absent"
+style = "paraphrase"
+gold = []
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "ftc-34"
+lease = "ftc"
+question = "Who pays for trash collection?"
+type = "answerable"
+style = "paraphrase"
+gold = ["11"]
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "ftc-35"
+lease = "ftc"
+question = "Can I be charged for burnt-out light bulbs when I leave?"
+type = "answerable"
+style = "paraphrase"
+gold = ["7"]
+split = "dev"
+author = "assistant"
+
+# --- HUD-90105-A model lease (blank template) -----------------------------------------------------
+[[questions]]
+id = "hud-01"
+lease = "hud"
+question = "late fee"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["13"]
+split = "dev"
+author = "assistant"
+notes = "seen in development"
+
+[[questions]]
+id = "hud-02"
+lease = "hud"
+question = "returned check"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["13"]
+split = "dev"
+author = "assistant"
+notes = "seen in development"
+
+[[questions]]
+id = "hud-03"
+lease = "hud"
+question = "security deposit"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["7"]
+split = "dev"
+author = "assistant"
+notes = "seen in development"
+
+[[questions]]
+id = "hud-04"
+lease = "hud"
+question = "keys and locks"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["18"]
+split = "dev"
+author = "assistant"
+notes = "seen in development"
+
+[[questions]]
+id = "hud-05"
+lease = "hud"
+question = "pets"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["25", "17"]
+split = "dev"
+author = "assistant"
+notes = "seen in development"
+
+[[questions]]
+id = "hud-06"
+lease = "hud"
+question = "eviction"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["36"]
+split = "dev"
+author = "assistant"
+notes = "seen in development"
+
+[[questions]]
+id = "hud-07"
+lease = "hud"
+question = "Can the landlord enter my apartment?"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["24"]
+split = "dev"
+author = "assistant"
+notes = "seen in development"
+
+[[questions]]
+id = "hud-08"
+lease = "hud"
+question = "Can my landlord keep my deposit for cleaning?"
+type = "partially"
+style = "paraphrase"
+gold = ["7"]
+split = "dev"
+author = "assistant"
+notes = "seen in development; §7 allows deductions for amounts owed, cleaning is not named"
+
+[[questions]]
+id = "hud-09"
+lease = "hud"
+question = "Can I get my landlord to fix things that are broken?"
+type = "answerable"
+style = "paraphrase"
+gold = ["19"]
+split = "dev"
+author = "assistant"
+notes = "seen in development; a known retrieval miss"
+
+[[questions]]
+id = "hud-10"
+lease = "hud"
+question = "Can I paint the walls?"
+type = "answerable"
+style = "paraphrase"
+gold = ["20"]
+split = "dev"
+author = "assistant"
+notes = "seen in development; a known retrieval miss (alterations need written consent)"
+
+[[questions]]
+id = "hud-11"
+lease = "hud"
+question = "Can my landlord come into my unit?"
+type = "answerable"
+style = "paraphrase"
+gold = ["24"]
+split = "dev"
+author = "assistant"
+notes = "seen in development"
+
+[[questions]]
+id = "hud-12"
+lease = "hud"
+question = "Can I have a dog?"
+type = "answerable"
+style = "paraphrase"
+gold = ["25", "17"]
+split = "dev"
+author = "assistant"
+notes = "seen in development"
+
+[[questions]]
+id = "hud-13"
+lease = "hud"
+question = "How can the landlord end my lease?"
+type = "answerable"
+style = "paraphrase"
+gold = ["31", "32"]
+split = "dev"
+author = "assistant"
+notes = "seen in development"
+
+[[questions]]
+id = "hud-14"
+lease = "hud"
+question = "Is smoking allowed in the apartment?"
+type = "absent"
+style = "paraphrase"
+gold = []
+split = "dev"
+author = "assistant"
+notes = "seen in development"
+
+[[questions]]
+id = "hud-15"
+lease = "hud"
+question = "Is there a swimming pool I can use?"
+type = "absent"
+style = "paraphrase"
+gold = []
+split = "dev"
+author = "assistant"
+notes = "seen in development"
+
+[[questions]]
+id = "hud-16"
+lease = "hud"
+question = "How long is the lease term?"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["3"]
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "hud-17"
+lease = "hud"
+question = "Does the lease renew automatically?"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["4"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "hud-18"
+lease = "hud"
+question = "How much is my monthly rent?"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["10"]
+split = "dev"
+author = "assistant"
+notes = "the amount is blank in the form"
+
+[[questions]]
+id = "hud-19"
+lease = "hud"
+question = "Which day of the month is rent due?"
+type = "answerable"
+style = "paraphrase"
+gold = ["10"]
+split = "test"
+author = "assistant"
+notes = "blank in the form"
+
+[[questions]]
+id = "hud-20"
+lease = "hud"
+question = "Can my rent go up while I'm living here?"
+type = "answerable"
+style = "paraphrase"
+gold = ["12"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "hud-21"
+lease = "hud"
+question = "How much warning will I get before a rent increase?"
+type = "answerable"
+style = "paraphrase"
+gold = ["12"]
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "hud-22"
+lease = "hud"
+question = "What happens if I pay my rent a few days late?"
+type = "answerable"
+style = "paraphrase"
+gold = ["13"]
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "hud-23"
+lease = "hud"
+question = "Can I be evicted for not paying late fees?"
+type = "answerable"
+style = "paraphrase"
+gold = ["13"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "hud-24"
+lease = "hud"
+question = "How soon after I move out must the landlord refund my deposit?"
+type = "answerable"
+style = "paraphrase"
+gold = ["7"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "hud-25"
+lease = "hud"
+question = "Does my security deposit earn interest?"
+type = "answerable"
+style = "paraphrase"
+gold = ["7"]
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "hud-26"
+lease = "hud"
+question = "Can the deposit count as my last month's rent?"
+type = "answerable"
+style = "paraphrase"
+gold = ["7"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "hud-27"
+lease = "hud"
+question = "Which utilities do I pay for?"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["8", "9"]
+split = "dev"
+author = "assistant"
+notes = "the chart is blank in the form"
+
+[[questions]]
+id = "hud-28"
+lease = "hud"
+question = "What is the utility allowance?"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["9"]
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "hud-29"
+lease = "hud"
+question = "What is the contract rent and when would I have to pay it?"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["14", "16", "21", "26", "29"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "hud-30"
+lease = "hud"
+question = "Will I have to move if my household gets smaller?"
+type = "answerable"
+style = "paraphrase"
+gold = ["16"]
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "hud-31"
+lease = "hud"
+question = "Can my friend move in with me?"
+type = "answerable"
+style = "paraphrase"
+gold = ["17"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "hud-32"
+lease = "hud"
+question = "Can I put an extra lock on my door?"
+type = "answerable"
+style = "paraphrase"
+gold = ["18"]
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "hud-33"
+lease = "hud"
+question = "What happens if I don't return all my keys?"
+type = "answerable"
+style = "paraphrase"
+gold = ["18"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "hud-34"
+lease = "hud"
+question = "What repairs is the landlord responsible for?"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["19"]
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "hud-35"
+lease = "hud"
+question = "Do I have to tell the landlord if I see cockroaches?"
+type = "answerable"
+style = "paraphrase"
+gold = ["19"]
+split = "dev"
+author = "assistant"
+notes = "§19 tenant duty e: prompt notice of any pest infestation"
+
+[[questions]]
+id = "hud-36"
+lease = "hud"
+question = "Can I install my own washing machine?"
+type = "answerable"
+style = "paraphrase"
+gold = ["20"]
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "hud-37"
+lease = "hud"
+question = "Who pays if my guests damage the apartment?"
+type = "answerable"
+style = "paraphrase"
+gold = ["21"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "hud-38"
+lease = "hud"
+question = "Do I still owe rent if a storm makes the apartment unlivable?"
+type = "answerable"
+style = "paraphrase"
+gold = ["22"]
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "hud-39"
+lease = "hud"
+question = "Can the landlord add new house rules after I sign?"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["23"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "hud-40"
+lease = "hud"
+question = "Can the landlord show my apartment to other people after I give notice?"
+type = "answerable"
+style = "paraphrase"
+gold = ["24"]
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "hud-41"
+lease = "hud"
+question = "Is an emotional support animal treated as a pet?"
+type = "answerable"
+style = "paraphrase"
+gold = ["25", "17"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "hud-42"
+lease = "hud"
+question = "How often do I have to report my income?"
+type = "answerable"
+style = "paraphrase"
+gold = ["26"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "hud-43"
+lease = "hud"
+question = "What happens if I miss the recertification deadline?"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["26"]
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "hud-44"
+lease = "hud"
+question = "Do I need to tell the landlord when someone moves out?"
+type = "answerable"
+style = "paraphrase"
+gold = ["27"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "hud-45"
+lease = "hud"
+question = "Will I have to pay back rent if I under-reported my income?"
+type = "answerable"
+style = "paraphrase"
+gold = ["28"]
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "hud-46"
+lease = "hud"
+question = "Can my rental assistance be terminated?"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["29", "30"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "hud-47"
+lease = "hud"
+question = "How much notice do I have to give before moving out?"
+type = "answerable"
+style = "paraphrase"
+gold = ["31"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "hud-48"
+lease = "hud"
+question = "Can I lose my apartment if my guest commits a crime?"
+type = "answerable"
+style = "paraphrase"
+gold = ["31"]
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "hud-49"
+lease = "hud"
+question = "How will the landlord deliver a termination notice?"
+type = "answerable"
+style = "paraphrase"
+gold = ["33", "32"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "hud-50"
+lease = "hud"
+question = "Can I be evicted because I'm a victim of domestic violence?"
+type = "answerable"
+style = "paraphrase"
+gold = ["34"]
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "hud-51"
+lease = "hud"
+question = "Can the landlord change the terms of my lease?"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["35"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "hud-52"
+lease = "hud"
+question = "What happens to the lease if the last eligible family member moves out?"
+type = "answerable"
+style = "paraphrase"
+gold = ["38"]
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "hud-53"
+lease = "hud"
+question = "Am I allowed to start a tenants' association?"
+type = "answerable"
+style = "paraphrase"
+gold = ["37"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "hud-54"
+lease = "hud"
+question = "What are the penalties for lying about my income?"
+type = "answerable"
+style = "paraphrase"
+gold = ["40", "28"]
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "hud-55"
+lease = "hud"
+question = "What attachments are part of this lease?"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["43"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "hud-56"
+lease = "hud"
+question = "Can the landlord refuse me because of my religion?"
+type = "answerable"
+style = "paraphrase"
+gold = ["6"]
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "hud-57"
+lease = "hud"
+question = "Can I run a business out of my apartment?"
+type = "answerable"
+style = "paraphrase"
+gold = ["17"]
+split = "test"
+author = "assistant"
+notes = "§17: the premises may be used only as a private dwelling ('business' is not in the lease)"
+
+[[questions]]
+id = "hud-58"
+lease = "hud"
+question = "Am I required to have renter's insurance?"
+type = "absent"
+style = "paraphrase"
+gold = []
+split = "test"
+author = "assistant"
+notes = "§22 mentions the project's insurance premiums, not tenant insurance"
+
+[[questions]]
+id = "hud-59"
+lease = "hud"
+question = "Is there a fee for ending the lease early?"
+type = "absent"
+style = "paraphrase"
+gold = []
+split = "dev"
+author = "assistant"
+notes = "no early-termination fee; §31 requires 30 days' notice (a model may cite it, but there is no fee)"
+
+[[questions]]
+id = "hud-60"
+lease = "hud"
+question = "Is there a gym in the building?"
+type = "absent"
+style = "paraphrase"
+gold = []
+split = "test"
+author = "assistant"
+
+# --- HUD-92236 (Section 811 PRA Demo lease; blank template) ---------------------------------------
+[[questions]]
+id = "ga-01"
+lease = "georgia"
+question = "reasonable accommodation"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["18"]
+split = "dev"
+author = "assistant"
+notes = "seen in development"
+
+[[questions]]
+id = "ga-02"
+lease = "georgia"
+question = "Can I ask for changes because of a disability?"
+type = "answerable"
+style = "paraphrase"
+gold = ["18"]
+split = "dev"
+author = "assistant"
+notes = "seen in development"
+
+[[questions]]
+id = "ga-03"
+lease = "georgia"
+question = "Can I use a barbecue grill on the balcony?"
+type = "absent"
+style = "paraphrase"
+gold = []
+split = "dev"
+author = "assistant"
+notes = "seen in development"
+
+[[questions]]
+id = "ga-04"
+lease = "georgia"
+question = "Is there a gym in the building?"
+type = "absent"
+style = "paraphrase"
+gold = []
+split = "dev"
+author = "assistant"
+notes = "seen in development"
+
+[[questions]]
+id = "ga-05"
+lease = "georgia"
+question = "How long is the lease?"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["1"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "ga-06"
+lease = "georgia"
+question = "What is the total monthly rent?"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["2"]
+split = "test"
+author = "assistant"
+notes = "blank in the form"
+
+[[questions]]
+id = "ga-07"
+lease = "georgia"
+question = "Which utilities are included in the rent?"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["3"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "ga-08"
+lease = "georgia"
+question = "How much of my rent does HUD pay?"
+type = "answerable"
+style = "paraphrase"
+gold = ["4"]
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "ga-09"
+lease = "georgia"
+question = "When is my part of the rent due?"
+type = "answerable"
+style = "paraphrase"
+gold = ["5"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "ga-10"
+lease = "georgia"
+question = "How much is the security deposit?"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["6"]
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "ga-11"
+lease = "georgia"
+question = "Will I get my deposit back when I leave?"
+type = "answerable"
+style = "paraphrase"
+gold = ["6"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "ga-12"
+lease = "georgia"
+question = "Does the lease renew automatically?"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["8"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "ga-13"
+lease = "georgia"
+question = "How much notice must I give to end my lease?"
+type = "answerable"
+style = "paraphrase"
+gold = ["8"]
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "ga-14"
+lease = "georgia"
+question = "Can the landlord end my lease for 'other good cause'?"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["8"]
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "ga-15"
+lease = "georgia"
+question = "How would I be told that the landlord is ending my lease?"
+type = "answerable"
+style = "paraphrase"
+gold = ["8"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "ga-16"
+lease = "georgia"
+question = "How often do I need to recertify my income?"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["9"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "ga-17"
+lease = "georgia"
+question = "Will my rent change if my income changes?"
+type = "answerable"
+style = "paraphrase"
+gold = ["10", "25", "4"]
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "ga-18"
+lease = "georgia"
+question = "Can I take in a lodger?"
+type = "answerable"
+style = "paraphrase"
+gold = ["11"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "ga-19"
+lease = "georgia"
+question = "What if I gave wrong information about my income?"
+type = "answerable"
+style = "paraphrase"
+gold = ["12", "8"]
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "ga-20"
+lease = "georgia"
+question = "Who pays for damage I cause?"
+type = "answerable"
+style = "paraphrase"
+gold = ["13", "6"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "ga-21"
+lease = "georgia"
+question = "Do I have to keep the apartment clean?"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["13"]
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "ga-22"
+lease = "georgia"
+question = "Can I install an air conditioner?"
+type = "answerable"
+style = "paraphrase"
+gold = ["13"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "ga-23"
+lease = "georgia"
+question = "Can the landlord come in to make repairs?"
+type = "answerable"
+style = "paraphrase"
+gold = ["13"]
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "ga-24"
+lease = "georgia"
+question = "Does the landlord have to keep the building safe?"
+type = "answerable"
+style = "paraphrase"
+gold = ["15"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "ga-25"
+lease = "georgia"
+question = "Will the landlord repaint the apartment for me?"
+type = "answerable"
+style = "paraphrase"
+gold = ["16"]
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "ga-26"
+lease = "georgia"
+question = "Can I make changes to the apartment?"
+type = "answerable"
+style = "paraphrase"
+gold = ["17", "18", "19"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "ga-27"
+lease = "georgia"
+question = "Can I put up a sign or a fence?"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["19"]
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "ga-28"
+lease = "georgia"
+question = "If the landlord lets a rule slide once, can they enforce it later?"
+type = "answerable"
+style = "paraphrase"
+gold = ["21"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "ga-29"
+lease = "georgia"
+question = "Can tenants organize?"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["24"]
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "ga-30"
+lease = "georgia"
+question = "If I get a job, do I have to tell the landlord?"
+type = "answerable"
+style = "paraphrase"
+gold = ["25"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "ga-31"
+lease = "georgia"
+question = "What happens if my income goes down?"
+type = "answerable"
+style = "paraphrase"
+gold = ["25"]
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "ga-32"
+lease = "georgia"
+question = "Can I have a pet?"
+type = "partially"
+style = "paraphrase"
+gold = ["26"]
+split = "dev"
+author = "assistant"
+notes = "only 'Pet Rules (if any)' as an attachment; the lease itself says nothing about pets"
+
+[[questions]]
+id = "ga-33"
+lease = "georgia"
+question = "Is there a late fee?"
+type = "absent"
+style = "lease_vocabulary"
+gold = []
+split = "dev"
+author = "assistant"
+notes = "'late' not in the lease; §8 mentions payment within a State grace period, no fee"
+
+[[questions]]
+id = "ga-34"
+lease = "georgia"
+question = "Is there a fee if my check bounces?"
+type = "absent"
+style = "paraphrase"
+gold = []
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "ga-35"
+lease = "georgia"
+question = "Can the landlord discriminate against me?"
+type = "answerable"
+style = "paraphrase"
+gold = ["7"]
+split = "test"
+author = "assistant"
+
+[[questions]]
+id = "ga-36"
+lease = "georgia"
+question = "What happens if I refuse to sign mortgage documents?"
+type = "answerable"
+style = "paraphrase"
+gold = ["20"]
+split = "dev"
+author = "assistant"
+
+[[questions]]
+id = "ga-37"
+lease = "georgia"
+question = "Who are the parties to this agreement?"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["preamble"]
+split = "test"
+author = "assistant"
+notes = "names are blank in the form"
+
+[[questions]]
+id = "ga-38"
+lease = "georgia"
+question = "Is smoking allowed?"
+type = "absent"
+style = "paraphrase"
+gold = []
+split = "test"
+author = "assistant"

@@ -91,7 +91,9 @@ def get_question_service(
     chat_model: ChatModelDep,
     settings: SettingsDep,
 ) -> QuestionService:
-    return QuestionService(session, search, chat_model, top_k=settings.qa_top_k)
+    return QuestionService(
+        session, search, chat_model, top_k=settings.qa_top_k, context=settings.qa_context
+    )
 
 
 QuestionServiceDep = Annotated[QuestionService, Depends(get_question_service)]

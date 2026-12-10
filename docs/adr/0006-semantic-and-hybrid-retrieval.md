@@ -1,6 +1,6 @@
 # ADR 0006: Local semantic search, hybrid fusion, optional reranking
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR 0009 (reranker on by default)
 - **Date:** 2026-12-09
 
 ## Context

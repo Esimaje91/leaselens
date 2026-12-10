@@ -1,0 +1,239 @@
+# Your held-out questions: write these WITHOUT looking at qa.toml, so they don't share its blind spots.
+#
+# Aim for about 20, spread over the three leases (the PDFs are in tests/fixtures/leases/):
+#   - mostly questions a renter would really ask, in your own words;
+#   - a few the lease does NOT answer (type = "absent"): check by reading that it truly doesn't;
+#   - for each answerable question, the clause number(s) that answer it ("preamble" for the text
+#     before clause 1). Any listed clause counts as correct, so list all that genuinely answer it.
+# Then run:  uv run python -m leaselens.evals validate
+#
+# Copy this block for each question (ids must be unique: user-01, user-02, ...):
+#
+# [[questions]]
+# id = "user-01"
+# lease = "hud"                 # ftc | hud | georgia
+# question = "..."
+# type = "answerable"           # answerable | partially | absent
+# style = "paraphrase"          # paraphrase | lease_vocabulary
+# gold = ["24"]                 # [] for absent
+# split = "test"                # keep "test": these are held out
+# author = "user"
+
+version = "user-2026-12-10b"
+
+
+# ---------------------------------------------------------------- HUD (90105-A)
+
+[[questions]]
+id = "user-01"
+lease = "hud"
+question = "Do I have to leave the apartment exactly how I found it when I move out?"
+type = "answerable"
+style = "paraphrase"
+gold = ["15"]
+split = "test"
+author = "assistant"  # the example given in the instructions, not independent
+
+[[questions]]
+id = "user-03"
+lease = "hud"
+question = "If my rent shows up a few days late, how much extra will I get charged?"
+type = "answerable"
+style = "paraphrase"
+gold = ["13"]
+split = "test"
+author = "user"
+
+[[questions]]
+id = "user-04"
+lease = "hud"
+question = "Can the landlord just walk into my place whenever they want?"
+type = "answerable"
+style = "paraphrase"
+gold = ["24"]
+split = "test"
+author = "user"
+
+[[questions]]
+id = "user-05"
+lease = "hud"
+question = "How much warning do I have to give before I move out?"
+type = "answerable"
+style = "paraphrase"
+gold = ["31"]
+split = "test"
+author = "user"
+
+[[questions]]
+id = "user-06"
+lease = "hud"
+question = "If I get a raise at work, will my rent go up?"
+type = "answerable"
+style = "paraphrase"
+gold = ["12", "26", "27"]
+split = "test"
+author = "user"
+
+[[questions]]
+id = "user-07"
+lease = "hud"
+question = "Am I allowed to install a washing machine or dishwasher in the unit?"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["20"]
+split = "test"
+author = "user"
+
+[[questions]]
+id = "user-08"
+lease = "hud"
+question = "If a storm makes my apartment unlivable, will the landlord put me up somewhere else while it's fixed?"
+type = "partially"
+style = "paraphrase"
+gold = ["22"]
+split = "test"
+author = "user"
+
+[[questions]]
+id = "user-09"
+lease = "hud"
+question = "Is smoking allowed inside the apartment?"
+type = "absent"
+style = "paraphrase"
+gold = []
+split = "test"
+author = "user"
+
+# ---------------------------------------------------------------- FTC sample
+
+[[questions]]
+id = "user-02"
+lease = "ftc"
+question = "Is there a laundry room in the building?"
+type = "absent"
+style = "paraphrase"
+gold = []
+split = "test"
+author = "assistant"  # the example given in the instructions, not independent
+
+[[questions]]
+id = "user-10"
+lease = "ftc"
+question = "How many days into the month can I pay before a late fee kicks in?"
+type = "answerable"
+style = "paraphrase"
+gold = ["5"]
+split = "test"
+author = "user"
+
+[[questions]]
+id = "user-11"
+lease = "ftc"
+question = "Can I just pay my rent in cash?"
+type = "answerable"
+style = "paraphrase"
+gold = ["3", "6"]
+split = "test"
+author = "user"
+
+[[questions]]
+id = "user-12"
+lease = "ftc"
+question = "Who pays the electric and gas bills, me or the landlord?"
+type = "answerable"
+style = "paraphrase"
+gold = ["11"]
+split = "test"
+author = "user"
+
+[[questions]]
+id = "user-13"
+lease = "ftc"
+question = "I have a cat. Can I bring her, and does it cost extra?"
+type = "answerable"
+style = "paraphrase"
+gold = ["13"]
+split = "test"
+author = "user"
+
+[[questions]]
+id = "user-14"
+lease = "ftc"
+question = "How long after I vacate will the security deposit be returned?"
+type = "answerable"
+style = "lease_vocabulary"
+gold = ["7"]
+split = "test"
+author = "user"
+
+[[questions]]
+id = "user-15"
+lease = "ftc"
+question = "Can I sublet my apartment to a friend while I'm away for the summer?"
+type = "absent"
+style = "paraphrase"
+gold = []
+split = "test"
+author = "user"
+
+# ---------------------------------------------------------------- Georgia (HUD-92236-PRA)
+
+[[questions]]
+id = "user-16"
+lease = "georgia"
+question = "How much is the security deposit going to be?"
+type = "answerable"
+style = "paraphrase"
+gold = ["6"]
+split = "test"
+author = "user"
+
+[[questions]]
+id = "user-17"
+lease = "georgia"
+question = "Can I rent out my spare room to someone to help cover costs?"
+type = "answerable"
+style = "paraphrase"
+gold = ["11"]
+split = "test"
+author = "user"
+
+[[questions]]
+id = "user-18"
+lease = "georgia"
+question = "If I lose my job and my income drops, can my rent be lowered?"
+type = "answerable"
+style = "paraphrase"
+gold = ["4", "10", "25"]
+split = "test"
+author = "user"
+
+[[questions]]
+id = "user-19"
+lease = "georgia"
+question = "I use a wheelchair. Will the landlord pay to make the unit accessible?"
+type = "answerable"
+style = "paraphrase"
+gold = ["18"]
+split = "test"
+author = "user"
+
+[[questions]]
+id = "user-20"
+lease = "georgia"
+question = "Is there a late fee if I pay rent after the first of the month?"
+type = "partially"
+style = "paraphrase"
+gold = ["8"]
+split = "test"
+author = "user"
+
+[[questions]]
+id = "user-21"
+lease = "georgia"
+question = "Do I get a parking space with this apartment?"
+type = "absent"
+style = "paraphrase"
+gold = []
+split = "test"
+author = "user"

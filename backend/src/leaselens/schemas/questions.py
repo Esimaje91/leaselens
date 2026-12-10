@@ -1,7 +1,7 @@
 """API schemas for asking questions about a document."""
 
 import uuid
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints
 
@@ -60,6 +60,10 @@ class QuestionResponse(BaseModel):
     notices: list[str] = Field(description="Anything the reader should know about this answer.")
     model: str | None = Field(description="null if no lease text matched, so no model was asked.")
     prompt_version: str
-    retrievers: list[Retriever]
+    context: Literal["whole_lease", "retrieval"] = Field(
+        description="whole_lease: the model read the entire lease. retrieval: only the most "
+        "relevant excerpts (used for long leases)."
+    )
+    retrievers: list[Retriever] = Field(description="Search methods used; empty for whole_lease.")
     usage: UsageResponse | None
     disclaimer: str = DISCLAIMER

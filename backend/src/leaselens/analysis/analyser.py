@@ -46,7 +46,14 @@ from leaselens.analysis.schema import (
 )
 from leaselens.db.models import Chunk
 from leaselens.llm.base import ChatModel, LLMOutputError, LLMUsage, StructuredResponse, T
-from leaselens.qa.sources import ChunkLike, Sentence, Source, build_sources, render_sources
+from leaselens.qa.sources import (
+    WHOLE_LEASE_MAX_CHARS,
+    ChunkLike,
+    Sentence,
+    Source,
+    build_sources,
+    render_sources,
+)
 from leaselens.services.search_service import SearchMode, SearchService
 
 logger = logging.getLogger(__name__)
@@ -55,9 +62,6 @@ FIELD_TOP_K = 6
 FLAG_BATCH_CHARS = 5000
 FLAG_BATCH_MAX_CHUNKS = 5
 MAX_FLAGS_PER_BATCH = 2
-# Longest lease (rendered sentences, in characters) analysed in one request. At ~3.2 characters per
-# token this is ~25k tokens, inside the default 32,768-token context with room for the reply.
-WHOLE_LEASE_MAX_CHARS = 80_000
 
 # One ModelField per key term, as a single object; the schema of the whole-lease request.
 LeaseTerms: type[BaseModel] = create_model(  # type: ignore[call-overload]

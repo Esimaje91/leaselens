@@ -21,6 +21,7 @@ from leaselens.core.config import (
     EmbeddingProvider,
     Environment,
     LLMProvider,
+    RerankerProvider,
     Settings,
     get_settings,
 )
@@ -57,6 +58,7 @@ def test_settings(tmp_path: Path) -> Settings:
         # Tests never load real models; tests that need embeddings inject a fake embedder.
         embedding_provider=EmbeddingProvider.NONE,
         llm_provider=LLMProvider.NONE,
+        reranker=RerankerProvider.NONE,
         model_cache_dir=tmp_path / "models",
     )
 

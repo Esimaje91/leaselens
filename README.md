@@ -25,7 +25,7 @@ answer grounded in cited evidence.
 | 2 | Document processing and chunking | ✅ |
 | 3 | Retrieval and RAG | ✅ |
 | 4 | LLM lease analysis and Q&A | ✅ |
-| 5 | Evaluation framework | |
+| 5 | Evaluation framework | ⏳ (5A done) |
 | 6 | React frontend | |
 | 7 | Deployment and observability | |
 
@@ -63,7 +63,7 @@ Then open <http://localhost:8000/api/v1/health> or the interactive docs at <http
 | `GET` | `/api/v1/documents/{id}` | A stored document with the text of every page |
 | `GET` | `/api/v1/documents/{id}/chunks` | The lease split into clause-sized chunks: clause number and title, pages, and exact character offsets |
 | `POST` | `/api/v1/documents/{id}/search` | Find the chunks most relevant to a question: `{"query": "...", "top_k": 5, "mode": "hybrid"}`. Modes: `keyword` (BM25), `semantic` (embeddings), `hybrid` (both, fused; the default). Results carry clause, pages, offsets and each retriever's rank |
-| `POST` | `/api/v1/documents/{id}/questions` | Ask a question (`{"question": "..."}`). A local model answers from the most relevant clauses; every statement is labelled `lease_says` or `explanation`, and citations carry the lease's own sentence text with page and character offsets |
+| `POST` | `/api/v1/documents/{id}/questions` | Ask a question (`{"question": "..."}`). A local model answers from the whole lease (or, for long leases, the most relevant clauses); every statement is labelled `lease_says` or `explanation`, and citations carry the lease's own sentence text with page and character offsets |
 | `POST` | `/api/v1/documents/{id}/analysis` | Analyse the lease in the background (202): 13 key terms with citations and status (`stated` / `blank_in_form` / `not_in_lease` / `unclear`), plus clauses worth a closer look. Returns the saved result (200) if there is one; `?refresh=true` re-runs |
 | `GET` | `/api/v1/documents/{id}/analysis` | The analysis status (`running` / `complete` / `failed`) and result |
 | `POST` | `/api/v1/documents/{id}/embeddings` | Embed the chunks that have no embedding yet (for documents uploaded before embeddings were enabled, or after changing the model). Safe to repeat |
@@ -87,11 +87,12 @@ Scanned pages are **not** OCR'd. They are reported as a `no_text_layer` warning.
 (through fastembed); it is never sent to an API. The model (~70 MB) is downloaded from Hugging Face the
 first time it's needed, into `backend/data/models/`. Every document reports an `embedding_status`. If
 embedding fails at upload, the upload still succeeds and hybrid search falls back to keyword search, and
-says so in `notices`. An optional reranker (`LEASELENS_RERANKER=local`) improves ranking at about 0.5 s
-per search; see [ADR 0006](docs/adr/0006-semantic-and-hybrid-retrieval.md).
+says so in `notices`. A cross-encoder reranker (on by default; `LEASELENS_RERANKER=none` turns it off)
+improves ranking at about 0.5 s per search; see [ADR 0006](docs/adr/0006-semantic-and-hybrid-retrieval.md).
 
-**Questions are answered locally too**, by `qwen3.5:9b` running in the Ollama app (about 10 s per
-answer). The model cites lease sentences by ID and our code attaches the actual text, so a citation is
+**Questions are answered locally too**, by `qwen3.5:9b` running in the Ollama app (about 7–10 s per
+answer). The model reads the whole lease when it fits (most leases), which measured better than
+answering from retrieved excerpts; longer leases fall back to hybrid search with reranking. The model cites lease sentences by ID and our code attaches the actual text, so a citation is
 always the lease's own wording. Statements about the lease without a valid citation are marked
 `verified: false`, and questions the lease doesn't cover come back as `not_in_lease`. If Ollama isn't
 running, the endpoint returns 503 `llm_unavailable` saying so. See
@@ -121,6 +122,24 @@ uv run alembic revision --autogenerate -m "describe the change"   # then review 
 uv run alembic upgrade head
 ```
 
+## Evaluation
+
+A versioned evaluation set (`backend/evals/datasets/`, 133+ questions over the fixture leases, with
+gold clauses, a dev/test split and question styles) measures retrieval and question answering. Every
+run records the git commit, dataset version, models and settings, and reports 95% bootstrap
+intervals; comparisons are paired, listing the questions that got better or worse. Model replies are
+cached, so re-scoring is free. See [ADR 0009](docs/adr/0009-evaluation-harness.md).
+
+```bash
+uv run python -m leaselens.evals validate                    # check the datasets
+uv run python -m leaselens.evals run retrieval --split dev   # ~1 min
+uv run python -m leaselens.evals run qa --split dev          # ~20 min (Ollama running)
+uv run python -m leaselens.evals run qa --split dev --context whole_lease --label whole-lease
+uv run python -m leaselens.evals compare evals/results/A.json evals/results/B.json
+```
+
+Work against `dev`; run `test` only to report final numbers, so the held-out set stays held out.
+
 ## Project structure
 
 ```
@@ -136,8 +155,10 @@ backend/
     llm/           # language-model interface and the Ollama implementation
     qa/            # numbered lease sentences, answer schema, citation grounding, prompts
     analysis/      # key-term fields, safeguard checks, analysis prompts and validation
+    evals/         # evaluation harness: datasets, metrics, bootstrap statistics, CLI
     db/            # SQLAlchemy models, session setup, repositories (queries, no commits)
     storage/       # file storage for original PDFs (local disk; swappable)
+  evals/datasets/  # evaluation questions with gold labels (TOML)
   migrations/      # Alembic database migrations
   tests/
 docker/            # container init scripts

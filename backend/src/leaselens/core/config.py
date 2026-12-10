@@ -71,7 +71,8 @@ class Settings(BaseSettings):
     # --- Retrieval (Phase 3) ---
     embedding_provider: EmbeddingProvider = EmbeddingProvider.LOCAL
     embedding_model: str = Field(default="BAAI/bge-small-en-v1.5", min_length=1, max_length=128)
-    reranker: RerankerProvider = RerankerProvider.NONE
+    # On by default: measured +0.07 hit@3 on the evaluation set (ADR 0009), ~0.5 s per search.
+    reranker: RerankerProvider = RerankerProvider.LOCAL
     reranker_model: str = Field(default="Xenova/ms-marco-MiniLM-L-6-v2", min_length=1)
     # Downloaded model files (git-ignored). fastembed's own default is the system temp directory,
     # which the OS may clear, forcing a re-download.
@@ -88,7 +89,9 @@ class Settings(BaseSettings):
     # Let reasoning models think before answering: slower, sometimes better.
     llm_think: bool = False
     llm_timeout_seconds: float = Field(default=300.0, gt=0)
-    # How many retrieved chunks a question is answered from.
+    # auto: answer from the whole lease when it fits, else from retrieved chunks (ADR 0009).
+    qa_context: Literal["auto", "retrieval", "whole_lease"] = "auto"
+    # How many retrieved chunks a question is answered from, when retrieval is used.
     qa_top_k: int = Field(default=8, ge=1, le=20)
 
     # --- Document upload limits (Phase 1) ---

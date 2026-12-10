@@ -1,0 +1,331 @@
+"""Run evaluation suites against the real services and models, producing a results document.
+
+A results document is plain JSON: run metadata (git commit, dataset version, models, settings,
+prompt versions), one record per question, and summary metrics with 95% intervals. Records keep the
+model's statements and citations, so later analysis (e.g. faithfulness judging, Phase 5B) needs no
+re-run.
+"""
+
+import hashlib
+import logging
+import subprocess
+import time
+import uuid
+from collections import Counter
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from sqlalchemy.orm import Session
+
+from leaselens.core.config import Settings
+from leaselens.db.models import Chunk
+from leaselens.db.session import create_db_engine, create_session_factory
+from leaselens.evals import metrics
+from leaselens.evals.cache import CachingChatModel
+from leaselens.evals.dataset import PREAMBLE, Dataset, Question
+from leaselens.evals.stats import bootstrap, mean
+from leaselens.ingestion.validation import UploadLimits
+from leaselens.llm.ollama_model import OllamaChatModel
+from leaselens.qa.grounding import AnswerStatus, StatementKind
+from leaselens.qa.prompts import QA_PROMPT_VERSION
+from leaselens.retrieval.embeddings import Embedder, FastEmbedEmbedder
+from leaselens.retrieval.rerank import FastEmbedReranker
+from leaselens.services.document_service import DocumentService
+from leaselens.services.embedding_service import EmbeddingService
+from leaselens.services.question_service import QuestionService
+from leaselens.services.search_service import SearchMode, SearchService
+from leaselens.storage.file_store import LocalFileStore
+
+logger = logging.getLogger(__name__)
+
+RETRIEVAL_MODES = ("keyword", "semantic", "hybrid", "hybrid+rerank")
+RETRIEVAL_DEPTH = 10  # chunks retrieved per query; clause ranks are computed from these
+KS = (1, 3, 5)
+
+
+def clause_label(chunk: Chunk) -> str:
+    return chunk.section_number or PREAMBLE
+
+
+@dataclass
+class Context:
+    settings: Settings
+    session: Session
+    embedder: Embedder
+    documents: dict[str, uuid.UUID]  # lease key -> document id
+
+
+def open_context(settings: Settings, dataset: Dataset) -> Context:
+    """Connect to the configured database and make sure every dataset lease is stored and
+    embedded (ingestion is idempotent, so existing documents are reused)."""
+    session = create_session_factory(create_db_engine(settings.database_url.get_secret_value()))()
+    embedder = FastEmbedEmbedder(settings.embedding_model, cache_dir=settings.model_cache_dir)
+    service = DocumentService(
+        session, LocalFileStore(settings.storage_dir), EmbeddingService(session, embedder)
+    )
+    limits = UploadLimits(max_bytes=settings.max_upload_bytes, max_pages=settings.max_pages)
+    documents = {}
+    for key, lease in dataset.leases.items():
+        data = lease.file.read_bytes()
+        result = service.ingest(data, filename=lease.file.name, limits=limits)
+        documents[key] = result.document.id
+    return Context(settings, session, embedder, documents)
+
+
+def metadata(suite: str, split: str, dataset: Dataset, config: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "suite": suite,
+        "split": split,
+        "dataset_version": dataset.version,
+        "config": config,
+        "git_commit": _git("rev-parse", "HEAD"),
+        "git_dirty": bool(_git("status", "--porcelain")),
+        "started_at": datetime.now(UTC).isoformat(timespec="seconds"),
+    }
+
+
+def _git(*args: str) -> str:
+    try:
+        return subprocess.run(
+            ["git", *args], capture_output=True, text=True, check=True, timeout=10
+        ).stdout.strip()
+    except (OSError, subprocess.SubprocessError) as exc:
+        logger.warning("git %s failed: %s", " ".join(args), exc)
+        return "unknown"
+
+
+# --- Retrieval -----------------------------------------------------------------------------------
+
+
+def run_retrieval(ctx: Context, dataset: Dataset, split: str, modes: list[str]) -> dict[str, Any]:
+    questions = [q for q in dataset.select(split) if q.answerable]
+    reranker = FastEmbedReranker(
+        ctx.settings.reranker_model, cache_dir=ctx.settings.model_cache_dir
+    )
+    services = {
+        "keyword": (SearchService(ctx.session, embedder=ctx.embedder), SearchMode.KEYWORD),
+        "semantic": (SearchService(ctx.session, embedder=ctx.embedder), SearchMode.SEMANTIC),
+        "hybrid": (SearchService(ctx.session, embedder=ctx.embedder), SearchMode.HYBRID),
+        "hybrid+rerank": (
+            SearchService(ctx.session, embedder=ctx.embedder, reranker=reranker),
+            SearchMode.HYBRID,
+        ),
+    }
+    records = []
+    for q in questions:
+        record: dict[str, Any] = _question_fields(q)
+        for mode in modes:
+            service, search_mode = services[mode]
+            started = time.perf_counter()
+            result = service.search(
+                ctx.documents[q.lease], q.question, top_k=RETRIEVAL_DEPTH, mode=search_mode
+            )
+            ranked = metrics.dedupe([clause_label(h.chunk) for h in result.hits])
+            record[mode] = {"ranked": ranked, "ms": round((time.perf_counter() - started) * 1000)}
+        records.append(record)
+    summary = {mode: _retrieval_summary(records, mode) for mode in modes}
+    return {"records": records, "summary": summary}
+
+
+def retrieval_scores(record: dict[str, Any], mode: str) -> dict[str, float]:
+    ranked, gold = record[mode]["ranked"], set(record["gold"])
+    scores = {f"hit@{k}": metrics.hit_at(ranked, gold, k) for k in KS}
+    scores |= {f"recall@{k}": metrics.recall_at(ranked, gold, k) for k in KS}
+    scores["mrr"] = metrics.reciprocal_rank(ranked, gold)
+    scores["ndcg@5"] = metrics.ndcg_at(ranked, gold, 5)
+    return scores
+
+
+def _retrieval_summary(records: list[dict[str, Any]], mode: str) -> dict[str, Any]:
+    per_item = [retrieval_scores(r, mode) for r in records]
+    summary = (
+        {name: _est(bootstrap([s[name] for s in per_item])) for name in per_item[0]}
+        if per_item
+        else {}
+    )
+    for style in ("lease_vocabulary", "paraphrase"):
+        subset = [s for s, r in zip(per_item, records, strict=True) if r["style"] == style]
+        summary[f"hit@3[{style}]"] = _est(bootstrap([s["hit@3"] for s in subset]))
+    return summary
+
+
+# --- Question answering ----------------------------------------------------------------------
+
+
+def run_qa(
+    ctx: Context,
+    dataset: Dataset,
+    split: str,
+    *,
+    model: str,
+    context: str,
+    top_k: int,
+    think: bool,
+    cache_dir: Path,
+    limit: int | None = None,
+    progress: Callable[[int, int], None] | None = None,
+) -> dict[str, Any]:
+    chat = CachingChatModel(
+        OllamaChatModel(
+            model,
+            host=ctx.settings.ollama_host,
+            num_ctx=ctx.settings.llm_num_ctx,
+            think=think,
+            timeout_seconds=ctx.settings.llm_timeout_seconds,
+        ),
+        cache_dir,
+        options={"think": think, "num_ctx": ctx.settings.llm_num_ctx},
+    )
+    service = QuestionService(
+        ctx.session,
+        SearchService(ctx.session, embedder=ctx.embedder),
+        chat,
+        top_k=top_k,
+        context=context,  # type: ignore[arg-type]  # validated by the CLI
+    )
+    questions = dataset.select(split)[:limit]
+    records = []
+    for index, q in enumerate(questions, start=1):
+        started = time.perf_counter()
+        result = service.ask(ctx.documents[q.lease], q.question)
+        chunk_label = {s.chunk.id: s.chunk.section_number or PREAMBLE for s in result.sources}
+        statements: list[dict[str, Any]] = [
+            {
+                "text": s.text,
+                "kind": s.kind.value,
+                "verified": s.verified,
+                "citations": [
+                    {"id": c.id, "clause": chunk_label[c.chunk_id], "text": c.text}
+                    for c in s.citations
+                ],
+            }
+            for s in result.answer.statements
+        ]
+        records.append(
+            _question_fields(q)
+            | {
+                "status": result.answer.status.value,
+                "grounded": result.answer.grounded,
+                "cited": sorted({c["clause"] for s in statements for c in s["citations"]}),
+                "retrieved": metrics.dedupe(
+                    [s.chunk.section_number or PREAMBLE for s in result.sources]
+                ),
+                "statements": statements,
+                "invalid_citations": result.answer.invalid_citations,
+                "notices": list(result.notices),
+                "prompt_tokens": result.usage.prompt_tokens if result.usage else 0,
+                "output_tokens": result.usage.output_tokens if result.usage else 0,
+                "model_ms": result.usage.duration_ms if result.usage else 0,
+                "cached": chat.last_was_cached if result.usage else False,
+                "wall_ms": round((time.perf_counter() - started) * 1000),
+            }
+        )
+        if progress:
+            progress(index, len(questions))
+    return {
+        "records": records,
+        "summary": qa_summary(records),
+        "cache": {"hits": chat.hits, "misses": chat.misses},
+        "prompt_version": QA_PROMPT_VERSION,
+    }
+
+
+def qa_scores(record: dict[str, Any]) -> dict[str, float]:
+    """Per-question binary outcomes. Keys present depend on the question type."""
+    abstained = record["status"] == AnswerStatus.NOT_IN_LEASE.value
+    if record["type"] == "absent":
+        return {"abstained_correctly": float(abstained)}
+    cited_gold = bool(set(record["cited"]) & set(record["gold"]))
+    return {
+        "cited_gold": float(not abstained and cited_gold),
+        "false_abstention": float(abstained),
+        "retrieved_gold": float(bool(set(record["retrieved"]) & set(record["gold"]))),
+    }
+
+
+def qa_summary(records: list[dict[str, Any]]) -> dict[str, Any]:
+    scores = [qa_scores(r) for r in records]
+    answerable = [s for s in scores if "cited_gold" in s]
+    absent = [s for s in scores if "abstained_correctly" in s]
+    predicted_absent = sum(1 for r in records if r["status"] == AnswerStatus.NOT_IN_LEASE.value)
+    true_absent = sum(s["abstained_correctly"] for s in absent)
+    lease_says = [
+        st for r in records for st in r["statements"] if st["kind"] == StatementKind.LEASE_SAYS
+    ]
+    summary: dict[str, Any] = {
+        "cited_gold": _est(bootstrap([s["cited_gold"] for s in answerable])),
+        "false_abstention": _est(bootstrap([s["false_abstention"] for s in answerable])),
+        "abstention_recall": _est(bootstrap([s["abstained_correctly"] for s in absent])),
+        "abstention_precision": round(true_absent / predicted_absent, 3)
+        if predicted_absent
+        else None,
+        "retrieved_gold": _est(bootstrap([s["retrieved_gold"] for s in answerable])),
+        "unverified_rate": round(mean([0.0 if st["verified"] else 1.0 for st in lease_says]), 3),
+        "invalid_citations": sum(r["invalid_citations"] for r in records),
+        "status_by_type": {
+            t: dict(Counter(r["status"] for r in records if r["type"] == t))
+            for t in ("answerable", "partially", "absent")
+        },
+        "latency_ms": _percentile_summary([r["model_ms"] for r in records if r["model_ms"]]),
+    }
+    for style in ("lease_vocabulary", "paraphrase"):
+        subset = [
+            s["cited_gold"]
+            for s, r in zip(scores, records, strict=True)
+            if "cited_gold" in s and r["style"] == style
+        ]
+        summary[f"cited_gold[{style}]"] = _est(bootstrap(subset))
+    for author in ("assistant", "user"):
+        by_author = [
+            (s, r) for s, r in zip(scores, records, strict=True) if r.get("author") == author
+        ]
+        summary[f"cited_gold[by {author}]"] = _est(
+            bootstrap([s["cited_gold"] for s, _ in by_author if "cited_gold" in s])
+        )
+        summary[f"abstention_recall[by {author}]"] = _est(
+            bootstrap(
+                [s["abstained_correctly"] for s, _ in by_author if "abstained_correctly" in s]
+            )
+        )
+    return summary
+
+
+# --- Helpers ---------------------------------------------------------------------------------
+
+
+def _question_fields(q: Question) -> dict[str, Any]:
+    return {
+        "id": q.id,
+        "lease": q.lease,
+        "question": q.question,
+        "type": q.type,
+        "style": q.style,
+        "gold": q.gold,
+        "author": q.author,
+    }
+
+
+def _est(estimate: Any) -> dict[str, Any]:
+    return {
+        "value": round(estimate.value, 3),
+        "low": round(estimate.low, 3),
+        "high": round(estimate.high, 3),
+        "n": estimate.n,
+    }
+
+
+def _percentile_summary(values: list[int]) -> dict[str, int]:
+    if not values:
+        return {}
+    ordered = sorted(values)
+    return {"p50": ordered[len(ordered) // 2], "p90": ordered[int(0.9 * (len(ordered) - 1))]}
+
+
+def dataset_hash(paths: list[Path]) -> str:
+    digest = hashlib.sha256()
+    for path in paths:
+        digest.update(path.read_bytes())
+    return digest.hexdigest()[:12]

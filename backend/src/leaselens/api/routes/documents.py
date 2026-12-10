@@ -376,7 +376,8 @@ def _to_question_response(result: QuestionAnswer) -> QuestionResponse:
         notices=list(result.notices),
         model=result.model,
         prompt_version=QA_PROMPT_VERSION,
-        retrievers=list(result.retrieval.retrievers),
+        context=result.context,
+        retrievers=list(result.retrieval.retrievers) if result.retrieval else [],
         usage=UsageResponse(
             prompt_tokens=result.usage.prompt_tokens,
             output_tokens=result.usage.output_tokens,

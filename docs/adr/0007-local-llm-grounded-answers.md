@@ -1,6 +1,6 @@
 # ADR 0007: Grounded question answering with a local language model
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by ADR 0009 (questions now use the whole lease when it fits)
 - **Date:** 2026-12-09
 
 ## Context

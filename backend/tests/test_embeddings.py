@@ -161,7 +161,8 @@ def _settings(**overrides: Any) -> Settings:
 
 def test_providers_follow_settings() -> None:
     assert build_embedder(_settings(embedding_provider=EmbeddingProvider.NONE)) is None
-    assert build_reranker(_settings()) is None  # reranker is off by default
+    assert build_reranker(_settings(reranker=RerankerProvider.NONE)) is None
+    assert isinstance(build_reranker(_settings()), FastEmbedReranker)  # on by default
 
     embedder = build_embedder(_settings())  # local is the default
     reranker = build_reranker(_settings(reranker=RerankerProvider.LOCAL))

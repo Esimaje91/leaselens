@@ -15,6 +15,10 @@ from dataclasses import dataclass
 from typing import Protocol
 
 MAX_SENTENCE_CHARS = 400
+# Longest lease (rendered numbered sentences, in characters) sent to the model whole. At ~3.2
+# characters per token this is ~25k tokens: inside the default 32,768-token context, with room for
+# the instructions and reply. Longer leases fall back to retrieved excerpts.
+WHOLE_LEASE_MAX_CHARS = 80_000
 
 # A sentence ends at . ; ? or ! followed by whitespace. Over-splitting (e.g. after "No.") only
 # makes citations finer, so the rule stays simple, with one exception below.
