@@ -55,6 +55,15 @@ def test_sentences_split_at_terminal_punctuation_across_lines() -> None:
     ]
 
 
+def test_abbreviations_do_not_end_sentences() -> None:
+    text = "a. Attachment No. 1 - Owner's Certification. See 24 C.F.R. 5.628 and Sec. 4. Done."
+
+    assert _texts(text) == [
+        "a. Attachment No. 1 - Owner's Certification.",
+        "See 24 C.F.R. 5.628 and Sec. 4. Done.",
+    ]
+
+
 def test_list_markers_do_not_end_sentences() -> None:
     text = (
         "The Tenant agrees to: a. Keep the unit clean; b. Pay rent. (c). Report damage. "

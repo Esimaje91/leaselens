@@ -65,3 +65,28 @@ def paired_diff(
         a_only=[i for i in ids if a[i] > b[i]],
         b_only=[i for i in ids if b[i] > a[i]],
     )
+
+
+def cohen_kappa(a: Sequence[str], b: Sequence[str]) -> float:
+    """Agreement between two raters beyond chance: (p_observed - p_chance) / (1 - p_chance).
+    1 = perfect, 0 = chance level. Undefined (returned as 1.0) when both raters use one label."""
+    if len(a) != len(b) or not a:
+        raise ValueError("need two equally long, non-empty label sequences")
+    n = len(a)
+    labels = set(a) | set(b)
+    observed = sum(x == y for x, y in zip(a, b, strict=True)) / n
+    chance = sum((list(a).count(lab) / n) * (list(b).count(lab) / n) for lab in labels)
+    return 1.0 if chance == 1 else (observed - chance) / (1 - chance)
+
+
+def bootstrap_kappa(
+    a: Sequence[str], b: Sequence[str], *, resamples: int = RESAMPLES, seed: int = SEED
+) -> Estimate:
+    rng = random.Random(seed)
+    n = len(a)
+    samples = []
+    for _ in range(resamples):
+        idx = [rng.randrange(n) for _ in range(n)]
+        samples.append(cohen_kappa([a[i] for i in idx], [b[i] for i in idx]))
+    low, high = _percentiles(samples)
+    return Estimate(cohen_kappa(a, b), low, high, n)

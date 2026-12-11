@@ -2,7 +2,8 @@
 
 Official model leases used as golden test inputs for extraction and chunking. All three are works of
 the U.S. federal government, which are not subject to copyright in the United States (17 U.S.C. § 105).
-All three are blank templates and contain no personal data.
+HUD 90105-A and HUD 92236 are blank templates; the FTC sample is filled in with fictional example
+values ("ABC Properties", "Silvia Mando"). None contains real personal data.
 
 | File | Source | Retrieved | SHA-256 |
 |---|---|---|---|
@@ -20,3 +21,17 @@ What each one exercises:
   a genuinely missing clause 14, "Page N of 9" headers, and 31 fillable form fields.
 
 Don't edit these files: tests assert facts about their exact contents.
+
+## Generated: `generated/`
+
+Filled-in copies of the fillable HUD 92236 form, made by `backend/evals/make_filled_leases.py` with
+**fictional** values ("Example Property Management LLC", "Jordan Rivera", "Sample Housing Partners
+Inc.", "Alex Morgan"; addresses and amounts invented). They give exact ground truth for value
+extraction, and test that filled form fields are read in the right place (they live in a separate
+layer of the PDF; see `place_form_values` in `pdf_extractor.py`).
+
+| File | SHA-256 |
+|---|---|
+| `generated/hud-92236-filled-a.pdf` | `49474c9d1b2208c7ef46d8bd25907230a57882d34669c95c26e6c681b491598f` |
+| `generated/hud-92236-filled-b.pdf` | `2911c0b90934f7e3e31e471b5c07050a79d89f5fa4bda383d8bbee843ba5b2fa` |
+| `generated/hud-92236-filled-c.pdf` | `c61026c96b7bb8b1fe3d28447ba91b345026673733fa09b125ba1676a81fc6ea` |

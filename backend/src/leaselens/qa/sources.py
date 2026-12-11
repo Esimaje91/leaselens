@@ -25,6 +25,14 @@ WHOLE_LEASE_MAX_CHARS = 80_000
 _SENTENCE_END = re.compile(r"(?<=[.;?!])\s+")
 # ...except after a list or clause marker ("7.", "a.", "(b).", "iv."): splitting there leaves a
 # "sentence" that is only a marker ("The Tenant agrees to: a."), which reads as a defect.
+# ...or after a common abbreviation: "Attachment No. 1" split at "No." produced the fragment
+# "Attachment No.", which the model then reported as a blank in the lease (found by human labels,
+# ADR 0010). "etc." can end a sentence; merging two sentences there only makes a citation longer.
+_ABBREVIATION_BEFORE = re.compile(
+    r"\b(?:No|Nos|Inc|Ltd|Co|Corp|Sec|Secs|Para|Art|Ch|Vol|St|Ave|Rd|Blvd|Apt|Bldg|Dept|Mr|Mrs|"
+    r"Ms|Dr|Jr|Sr|vs|etc|approx|e\.g|i\.e|a\.m|p\.m|U\.S|U\.S\.C|C\.F\.R|CFR)\.$",
+    re.IGNORECASE,
+)
 _LIST_MARKER_BEFORE = re.compile(r"(?:^|[\s(:])\(?(?:\d{1,2}|[A-Za-z]|[ivxIVX]{2,4})(?:\)\.?|\.)$")
 
 
@@ -92,7 +100,10 @@ def split_sentences(text: str) -> list[tuple[int, int]]:
     spans: list[tuple[int, int]] = []
     position = 0
     boundaries = [
-        m for m in _SENTENCE_END.finditer(text) if not _LIST_MARKER_BEFORE.search(text[: m.start()])
+        m
+        for m in _SENTENCE_END.finditer(text)
+        if not _LIST_MARKER_BEFORE.search(text[: m.start()])
+        and not _ABBREVIATION_BEFORE.search(text[max(0, m.start() - 12) : m.start()])
     ]
     for match in [*boundaries, None]:
         end = match.start() if match else len(text)

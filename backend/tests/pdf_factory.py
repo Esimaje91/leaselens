@@ -1,6 +1,6 @@
 """Build small PDFs in code so every test's input is visible in the test itself."""
 
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 
 import pymupdf
 
@@ -44,3 +44,32 @@ SAMPLE_LEASE_PAGES = (
     "2. Rent. Tenant shall pay $1,500 per month.",
     "3. Security Deposit. Tenant shall pay a deposit of $1,500.",
 )
+
+
+def make_fillable_pdf(
+    lines: Sequence[str], fields: Mapping[int, str], *, over_blank: bool = False
+) -> bytes:
+    """One page with ``lines`` of text (one per 20pt) and a filled text field for each line listed
+    in ``fields`` (line index -> value), as on a lease filled in on screen. The field sits to the
+    right of the text, or, with ``over_blank``, exactly over the line's run of underscores."""
+    document = pymupdf.open()
+    page = document.new_page()
+    for index, text in enumerate(lines):
+        page.insert_text((72, 100 + 20 * index), text)
+    for index, value in fields.items():
+        widget = pymupdf.Widget()
+        widget.field_type = pymupdf.PDF_WIDGET_TYPE_TEXT  # type: ignore[attr-defined]  # not in stubs
+        widget.field_name = f"field{index}"
+        widget.field_value = value
+        widget.rect = pymupdf.Rect(300, 88 + 20 * index, 500, 104 + 20 * index)
+        if over_blank:
+            text = lines[index]
+            start = text.index("_")
+            end = len(text) - len(text[start:].lstrip("_"))
+            x0 = 72 + pymupdf.get_text_length(text[:start], fontsize=11)
+            x1 = 72 + pymupdf.get_text_length(text[:end], fontsize=11)
+            widget.rect = pymupdf.Rect(x0, 88 + 20 * index, x1, 104 + 20 * index)
+        page.add_widget(widget)
+    data: bytes = document.tobytes()
+    document.close()
+    return data

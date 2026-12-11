@@ -15,11 +15,21 @@ import logging
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from leaselens.core.config import get_settings
-from leaselens.evals.dataset import PREAMBLE, check_dataset, load_dataset
+from leaselens.evals.dataset import PREAMBLE, check_dataset, load_analysis_dataset, load_dataset
+from leaselens.evals.faithfulness import agreement, faithfulness, judge_model, run_items
+from leaselens.evals.labels import read_labels, sample_items, write_label_file
 from leaselens.evals.report import compare, describe
-from leaselens.evals.runner import RETRIEVAL_MODES, metadata, open_context, run_qa, run_retrieval
+from leaselens.evals.runner import (
+    RETRIEVAL_MODES,
+    metadata,
+    open_context,
+    run_analysis,
+    run_qa,
+    run_retrieval,
+)
 from leaselens.ingestion.chunking import chunk_document
 from leaselens.ingestion.validation import UploadLimits
 from leaselens.services.document_service import extract_pdf_document
@@ -27,6 +37,7 @@ from leaselens.services.document_service import extract_pdf_document
 BACKEND_DIR = Path.cwd()
 EVALS_DIR = BACKEND_DIR / "evals"
 DATASETS = [EVALS_DIR / "datasets" / "qa.toml", EVALS_DIR / "datasets" / "user_questions.toml"]
+ANALYSIS_DATASET = EVALS_DIR / "datasets" / "analysis.toml"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -38,7 +49,7 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("validate")
     run = commands.add_parser("run")
-    run.add_argument("suite", choices=["retrieval", "qa"])
+    run.add_argument("suite", choices=["retrieval", "qa", "analysis", "faithfulness"])
     run.add_argument("--split", choices=["dev", "test", "all"], default="dev")
     run.add_argument("--label", default="", help="added to the results file name")
     run.add_argument("--modes", default=",".join(RETRIEVAL_MODES), help="retrieval modes")
@@ -49,6 +60,20 @@ def main(argv: list[str] | None = None) -> int:
     )
     run.add_argument("--think", action="store_true")
     run.add_argument("--limit", type=int, default=None, help="only the first N questions")
+    run.add_argument("--from", dest="source", type=Path, help="results file (faithfulness)")
+    run.add_argument("--judge", default="gemma4:26b", help="judge model (faithfulness)")
+    run.add_argument("--judge-think", action="store_true", help="let the judge reason first")
+    labels = commands.add_parser("labels")
+    labels.add_argument("action", choices=["make", "agree"])
+    labels.add_argument("--qa", type=Path, nargs="*", default=[], help="Q&A results to sample")
+    labels.add_argument("--analysis", type=Path, help="analysis results to sample flags from")
+    labels.add_argument("--statements", type=int, default=60)
+    labels.add_argument("--flags", type=int, default=20)
+    labels.add_argument("--file", type=Path, default=EVALS_DIR / "labels" / "faithfulness.toml")
+    labels.add_argument("--set", choices=["calibration", "heldout", "all"], default="calibration")
+    labels.add_argument("--judge", default="gemma4:26b")
+    labels.add_argument("--judge-think", action="store_true", help="let the judge reason first")
+    labels.add_argument("--force", action="store_true", help="overwrite an existing label file")
     show = commands.add_parser("show")
     show.add_argument("results", type=Path)
     cmp = commands.add_parser("compare")
@@ -63,6 +88,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "validate":
         return _validate(dataset)
+    if args.command == "labels":
+        return _labels(args)
     if args.command == "show":
         print(describe(json.loads(args.results.read_text())))
         return 0
@@ -76,6 +103,39 @@ def main(argv: list[str] | None = None) -> int:
         print("Dataset problems (run `validate`):", *problems, sep="\n  ")
         return 1
     settings = get_settings()
+    if args.suite == "faithfulness":
+        if not args.source:
+            print("run faithfulness needs --from <results.json>")
+            return 1
+        source = json.loads(args.source.read_text())
+        chat = judge_model(
+            args.judge, settings.ollama_host, EVALS_DIR / "cache", think=args.judge_think
+        )
+        results = faithfulness(run_items(source), chat)
+        meta = {
+            **source["meta"],
+            "suite": "faithfulness",
+            "judged_run": args.source.name,
+            "started_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        }
+        _save(args, meta, results)
+        return 0
+    model_name: str = args.model or settings.llm_model
+    top_k: int = args.top_k or settings.qa_top_k
+    if args.suite == "analysis":
+        analysis_data = load_analysis_dataset(ANALYSIS_DATASET, DATASETS, BACKEND_DIR)
+        ctx = open_context(settings, analysis_data)
+        config: dict[str, Any] = {"model": model_name, "num_ctx": settings.llm_num_ctx}
+        results = run_analysis(
+            ctx,
+            analysis_data,
+            args.split,
+            model=model_name,
+            cache_dir=EVALS_DIR / "cache",
+            progress=lambda lease: print(f"  analysing {lease}...", flush=True),
+        )
+        _save(args, metadata("analysis", args.split, analysis_data, config), results)
+        return 0
     ctx = open_context(settings, dataset)
     if args.suite == "retrieval":
         modes = args.modes.split(",")
@@ -87,9 +147,9 @@ def main(argv: list[str] | None = None) -> int:
         results = run_retrieval(ctx, dataset, args.split, modes)
     else:
         config = {
-            "model": args.model or settings.llm_model,
+            "model": model_name,
             "context": args.context,
-            "top_k": args.top_k or settings.qa_top_k,
+            "top_k": top_k,
             "think": args.think,
             "num_ctx": settings.llm_num_ctx,
             "embedding_model": settings.embedding_model,
@@ -98,16 +158,21 @@ def main(argv: list[str] | None = None) -> int:
             ctx,
             dataset,
             args.split,
-            model=config["model"],
+            model=model_name,
             context=args.context,
-            top_k=config["top_k"],
+            top_k=top_k,
             think=args.think,
             cache_dir=EVALS_DIR / "cache",
             limit=args.limit,
             progress=lambda i, n: print(f"\r  {i}/{n}", end="", flush=True),
         )
         print()
-    run_doc = {"meta": metadata(args.suite, args.split, dataset, config), **results}
+    _save(args, metadata(args.suite, args.split, dataset, config), results)
+    return 0
+
+
+def _save(args: argparse.Namespace, meta: dict[str, Any], results: dict[str, Any]) -> None:
+    run_doc = {"meta": meta, **results}
     stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
     name = f"{stamp}-{args.suite}-{args.split}{'-' + args.label if args.label else ''}.json"
     out = EVALS_DIR / "results" / name
@@ -115,6 +180,38 @@ def main(argv: list[str] | None = None) -> int:
     out.write_text(json.dumps(run_doc, indent=1))
     print(describe(run_doc))
     print(f"\nSaved {out.relative_to(BACKEND_DIR)}")
+
+
+def _labels(args: argparse.Namespace) -> int:
+    if args.action == "make":
+        if args.file.exists() and not args.force:
+            print(f"{args.file} exists (it may hold your labels); use --force to overwrite.")
+            return 1
+        qa_runs = [json.loads(p.read_text()) for p in args.qa]
+        analysis = json.loads(args.analysis.read_text()) if args.analysis else None
+        items = sample_items(qa_runs, analysis, statements=args.statements, flags=args.flags)
+        sources = [p.name for p in [*args.qa, *([args.analysis] if args.analysis else [])]]
+        write_label_file(items, args.file, sources)
+        print(f"Wrote {len(items)} items to {args.file}")
+        return 0
+    items = [i for i in read_labels(args.file) if args.set == "all" or i["set"] == args.set]
+    chat = judge_model(
+        args.judge, get_settings().ollama_host, EVALS_DIR / "cache", think=args.judge_think
+    )
+    report = agreement(items, chat)
+    report["judge_think"] = args.judge_think
+    for key, value in report.items():
+        if key != "disagreements":
+            print(f"  {key:16} {value}")
+    print("  disagreements:")
+    for d in report["disagreements"]:
+        print(f"    {d['id']}: human {d['human']}, judge {d['judge']} - {d['reason']}")
+    judge_name = args.judge.replace(":", "_")
+    stamp = f"{datetime.now(UTC):%Y%m%d-%H%M%S}"
+    out = EVALS_DIR / "results" / f"{stamp}-agreement-{args.set}-{judge_name}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(report, indent=1))
+    print(f"Saved {out.relative_to(BACKEND_DIR)}")
     return 0
 
 

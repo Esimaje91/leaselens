@@ -1,6 +1,6 @@
 # ADR 0008: Lease analysis: key terms and clauses worth a closer look
 
-- **Status:** Accepted
+- **Status:** Accepted; flags found misleading in evaluation and made experimental (ADR 0010)
 - **Date:** 2026-12-10
 
 ## Context

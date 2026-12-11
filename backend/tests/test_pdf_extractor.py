@@ -5,7 +5,11 @@ import pytest
 
 from leaselens.ingestion.models import ExtractedPage, WarningCode
 from leaselens.ingestion.pdf_extractor import detect_warnings, extract_pages, normalise_text
-from pdf_factory import SAMPLE_LEASE_PAGES, make_pdf
+from leaselens.ingestion.validation import UploadLimits
+from leaselens.services.document_service import extract_pdf_document
+from pdf_factory import SAMPLE_LEASE_PAGES, make_fillable_pdf, make_pdf
+
+LIMITS = UploadLimits(max_bytes=10 * 1024 * 1024, max_pages=10)
 
 
 @pytest.mark.parametrize(
@@ -96,3 +100,51 @@ def test_line_layout_offsets_index_into_page_text() -> None:
     assert extracted.lines[0].bold_prefix == "1. RENT"
     assert extracted.lines[0].y0 < extracted.lines[1].y0
     assert extracted.height == pytest.approx(842, abs=1)  # A4, PyMuPDF's default page size
+
+
+# --- Filled-in form fields -----------------------------------------------------------------------
+
+
+def test_filled_form_values_replace_the_blanks_they_sit_on() -> None:
+    lines = ["2. Rent. Rent is $__________ per month, due on the ______ day.", "3. Deposit."]
+    data = make_fillable_pdf(lines, {0: "1,150.00"}, over_blank=True)
+
+    [page] = extract_pdf_document(data, filename="f.pdf", limits=LIMITS).pages
+
+    assert page.text.split("\n") == [
+        "2. Rent. Rent is $1,150.00 per month, due on the ______ day.",
+        "3. Deposit.",
+    ]
+
+
+def test_filled_form_values_off_any_blank_go_after_the_nearest_line() -> None:
+    lines = [
+        "1. Parties. The Landlord is ____________",
+        "and the Tenant is ____________",
+        "2. Rent.",
+    ]
+    data = make_fillable_pdf(lines, {0: "Example Property LLC", 1: "Jordan Rivera"})
+
+    [page] = extract_pdf_document(data, filename="f.pdf", limits=LIMITS).pages
+
+    assert page.text.split("\n") == [
+        "1. Parties. The Landlord is ____________",
+        "Example Property LLC",
+        "and the Tenant is ____________",
+        "Jordan Rivera",
+        "2. Rent.",
+    ]
+
+
+def test_empty_form_fields_change_nothing() -> None:
+    lines = ["1. Parties. The Landlord is ____________", "2. Rent."]
+
+    [with_fields] = extract_pdf_document(
+        make_fillable_pdf(lines, {0: ""}), filename="f.pdf", limits=LIMITS
+    ).pages
+    [without] = extract_pdf_document(
+        make_pdf(["placeholder"]), filename="f.pdf", limits=LIMITS
+    ).pages
+
+    assert with_fields.text == "\n".join(lines)
+    assert without.text == "placeholder"

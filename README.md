@@ -25,7 +25,7 @@ answer grounded in cited evidence.
 | 2 | Document processing and chunking | ✅ |
 | 3 | Retrieval and RAG | ✅ |
 | 4 | LLM lease analysis and Q&A | ✅ |
-| 5 | Evaluation framework | ⏳ (5A done) |
+| 5 | Evaluation framework | ✅ |
 | 6 | React frontend | |
 | 7 | Deployment and observability | |
 
@@ -98,7 +98,8 @@ always the lease's own wording. Statements about the lease without a valid citat
 running, the endpoint returns 503 `llm_unavailable` saying so. See
 [ADR 0007](docs/adr/0007-local-llm-grounded-answers.md).
 
-**Lease analysis** runs in the background (a few minutes per lease) and is saved. Every key term and
+**Lease analysis** runs in the background (a few minutes per lease) and is saved. Its review flags are
+**experimental**: in evaluation most were judged misleading (ADR 0010). Every key term and
 flag cites the lease; code (not just the prompt) removes legal conclusions such as "illegal", downgrades
 uncited claims to `unclear`, and warns about any figure in a summary that isn't in the cited text. Flags
 are prompts to look closer and ask questions, never legal judgments. See
@@ -139,6 +140,17 @@ uv run python -m leaselens.evals compare evals/results/A.json evals/results/B.js
 ```
 
 Work against `dev`; run `test` only to report final numbers, so the held-out set stays held out.
+
+Faithfulness (do cited sentences support each claim?) is judged by `gemma4:26b`, validated against 79
+human labels (`evals/labels/faithfulness.toml`); about 87% of answer claims are fully supported. Flags
+were judged misleading two times in three, so they are experimental. See
+[ADR 0010](docs/adr/0010-faithfulness-and-analysis-evaluation.md).
+
+```bash
+uv run python -m leaselens.evals run analysis --split dev            # key terms, values, flag recall
+uv run python -m leaselens.evals labels agree --set heldout          # judge vs human labels
+uv run python -m leaselens.evals run faithfulness --from evals/results/<qa run>.json
+```
 
 ## Project structure
 

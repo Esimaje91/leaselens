@@ -87,3 +87,44 @@ def test_hud_92236_numbering_quirks() -> None:
     assert "drug related criminal activity" in _clause_text(chunks, "8")
     assert _titles(chunks)["18"] == "Reasonable Accommodations"
     assert not any("Page 3 of 9" in c.text for c in chunks)
+
+
+FILLED = Path(__file__).parent / "fixtures" / "leases" / "generated"
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        (
+            "hud-92236-filled-a.pdf",
+            {
+                None: ["Example Property Management LLC", "Jordan Rivera"],
+                "1": ["1450 Maple Avenue", "Springfield, Illinois 62704", "April"],
+                "2": ["1,150.00"],
+                "4": ["850.00", "300.00"],
+                "6": ["300.00"],
+            },
+        ),
+        (
+            "hud-92236-filled-b.pdf",
+            {
+                None: ["Sample Housing Partners Inc.", "Alex Morgan"],
+                "1": ["22 Harbor Street", "Portland, Oregon 97205", "July"],
+                "2": ["980.00"],
+                "3": ["ALL"],
+                "4": ["640.00", "340.00"],
+            },
+        ),
+    ],
+)
+def test_filled_form_values_land_in_their_clauses(
+    name: str, expected: dict[str | None, list[str]]
+) -> None:
+    document = extract_pdf_document((FILLED / name).read_bytes(), filename=name, limits=LIMITS)
+    chunks = chunk_document(document.pages).chunks
+
+    assert _clause_numbers(chunks) == [str(n) for n in range(1, 27) if n != 14]
+    for section, values in expected.items():
+        text = " ".join(" ".join(c.text.split()) for c in chunks if c.section_number == section)
+        for value in values:
+            assert value in text, f"{value!r} not in clause {section}"

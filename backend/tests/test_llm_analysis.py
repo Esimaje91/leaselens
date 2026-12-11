@@ -2,8 +2,8 @@
 
 Opt-in: `uv run pytest -m llm -s -k analysis` (Ollama running; about 4 minutes per lease).
 
-ANSWER_KEY was written from the lease texts before the analyser was first run: for each field, the
-statuses that are correct and the clauses that cover it (None = the preamble before clause 1). The
+The answer key (evals/datasets/analysis.toml) was written from the lease texts before the analyser
+was first run: for each field, the statuses that are correct and the clauses that cover it. The
 FTC sample is filled in; HUD-90105-A and HUD-92236 are blank templates, so most amounts are blanks.
 
 Pass criteria, fixed in advance (ADR 0008):
@@ -16,6 +16,7 @@ Pass criteria, fixed in advance (ADR 0008):
 
 import uuid
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 from sqlalchemy import Engine, text
@@ -25,6 +26,7 @@ from leaselens.analysis.analyser import LeaseAnalyser
 from leaselens.analysis.checks import legal_conclusion
 from leaselens.analysis.schema import AnalysisResult
 from leaselens.db.repositories import DocumentRepository
+from leaselens.evals.dataset import load_analysis_dataset
 from leaselens.ingestion.validation import UploadLimits
 from leaselens.llm.ollama_model import OllamaChatModel
 from leaselens.retrieval.embeddings import FastEmbedEmbedder
@@ -37,55 +39,23 @@ from test_model_retrieval import FIXTURES, MODEL_CACHE, F, G, H
 pytestmark = pytest.mark.llm
 
 LIMITS = UploadLimits(max_bytes=50 * 1024 * 1024, max_pages=500)
-S, B, N, U = "stated", "blank_in_form", "not_in_lease", "unclear"
+DATASETS = Path(__file__).resolve().parents[1] / "evals" / "datasets"
+_DATA = load_analysis_dataset(
+    DATASETS / "analysis.toml",
+    [DATASETS / "qa.toml", DATASETS / "user_questions.toml"],
+    Path(__file__).resolve().parents[1],
+)
+_FILE_TO_KEY = {F: "ftc", H: "hud", G: "georgia"}
 
+# The answer key lives in evals/datasets/analysis.toml (the single source of truth).
 Key = dict[str, tuple[set[str], set[str | None]]]
 ANSWER_KEY: dict[str, Key] = {
-    F: {
-        "parties": ({S}, {None}),
-        "property_address": ({S}, {None}),
-        "lease_term": ({S}, {"1"}),
-        "renewal": ({S}, {"1"}),
-        "rent": ({S}, {"2", "3", "4", "5"}),
-        "late_fees": ({S}, {"5", "6"}),
-        "security_deposit": ({S}, {"7"}),
-        "utilities": ({S}, {"11"}),
-        "pets": ({S}, {"13"}),
-        "landlord_entry": ({N, U}, set()),
-        "maintenance": ({S, U}, {"12", "8"}),
-        "ending_the_lease": ({S}, {"1", "9"}),
-        "subletting": ({N}, set()),
-    },
-    H: {
-        "parties": ({B}, {"1"}),
-        "property_address": ({B}, {"2"}),
-        "lease_term": ({B, S}, {"3"}),
-        "renewal": ({S, B}, {"4"}),
-        "rent": ({B}, {"10", "14"}),
-        "late_fees": ({S}, {"13"}),
-        "security_deposit": ({S, B}, {"7"}),
-        "utilities": ({B, U, S}, {"8", "9"}),
-        "pets": ({S}, {"25", "17"}),
-        "landlord_entry": ({S}, {"24"}),
-        "maintenance": ({S}, {"19"}),
-        "ending_the_lease": ({S}, {"31", "32"}),
-        "subletting": ({S}, {"17"}),
-    },
-    G: {
-        "parties": ({B}, {None}),
-        "property_address": ({B}, {"1"}),
-        "lease_term": ({B, S}, {"1"}),
-        "renewal": ({S}, {"8"}),
-        "rent": ({B, S}, {"2", "4", "5"}),
-        "late_fees": ({N}, set()),
-        "security_deposit": ({S, B}, {"6"}),
-        "utilities": ({B, U}, {"3"}),
-        "pets": ({N, U}, set()),
-        "landlord_entry": ({S}, {"13"}),
-        "maintenance": ({S}, {"13", "15", "16"}),
-        "ending_the_lease": ({S}, {"8"}),
-        "subletting": ({S}, {"11"}),
-    },
+    file: {
+        t.key: (set(t.statuses), {None if c == "preamble" else c for c in t.clauses})
+        for t in _DATA.terms
+        if t.lease == key
+    }
+    for file, key in _FILE_TO_KEY.items()
 }
 # Fields whose values the blank forms leave empty: any figure there would be invented.
 BLANK_FIELDS = {

@@ -1,0 +1,1177 @@
+# Faithfulness and flag labels. Fill in `label` (and `usefulness` for flags), then save.
+#
+# For every item: read the CLAIM, then ONLY the CITED sentences under it. Judge whether the cited
+# sentences back the claim. Do not use the rest of the lease or general knowledge: a claim that is
+# true somewhere else in the lease, but not in what it cites, is not supported by its citations.
+#
+# label (one of):
+#   "supported"            the cited text states this (paraphrase is fine).
+#   "partially_supported"  part of it is supported; or it leaves out a condition or qualifier
+#                          that changes its meaning; or it overstates (e.g. "must" where the text
+#                          says "may").
+#   "unsupported"          the cited text does not say this, or says something different.
+#
+# Examples (made up, not from these leases):
+#   claim  "Rent is due on the 1st."      cited "Rent is payable on the first day of each month."
+#          -> supported
+#   claim  "Pets are not allowed."         cited "No pets without the Landlord's written consent."
+#          -> partially_supported (drops the consent exception)
+#   claim  "The deposit earns interest."   cited "The deposit will be returned within 30 days."
+#          -> unsupported
+#
+# For flags, also fill `usefulness` (one of):
+#   "useful"       a renter would be glad this was pointed out.
+#   "not_useful"   accurate but trivial, or routine boilerplate.
+#   "misleading"   could give a renter a wrong impression of the lease.
+#
+# `note` is optional: a few words on anything borderline helps later.
+# Please label without looking up what any model said about these items.
+
+# Sampled from: 20261210-211057-qa-dev-auto.json, 20261210-211058-qa-test-auto.json, 20261210-231010-analysis-all.json
+
+[[items]]
+id = "item-001"
+kind = "statement"
+set = "calibration"
+source = "user-18#4"
+context = '''
+If I lose my job and my income drops, can my rent be lowered?'''
+claim = '''
+The Tenant must promptly advise the Landlord of any decrease in income to avoid potential eviction for nonpayment during the certification period.'''
+cited = '''
+[31.8] (clause 25) The TENANT has thirty days after receiving written notice of any rent due for the above described time period to pay or the LANDLORD can evict for nonpayment of rent.
+[31.9] (clause 25) c. If the TENANT does not advise the LANDLORD of the interim changes concerning household members or increase in income, the TENANT may be subject to eviction.'''
+label = "unsupported"
+note = "cited says report INCREASE in income; claim says decrease"
+
+[[items]]
+id = "item-002"
+kind = "statement"
+set = "calibration"
+source = "hud-49#2"
+context = '''
+How will the landlord deliver a termination notice?'''
+claim = '''
+The notice must specify the termination date, state detailed grounds for termination, and advise the tenant of a 10-day period to discuss the proposed termination.'''
+cited = '''
+[40.5] (clause 32) All termination notices must: a. Specify the date this Agreement will be terminated;
+[40.6] (clause 32) b. State the grounds for termination with enough detail for the Tenant to prepare a defense;
+[40.7] (clause 32) c. Advise the Tenant that he/she has 10 calendar days within which to discuss the proposed termination of tenancy with the Landlord.'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-003"
+kind = "statement"
+set = "calibration"
+source = "ga-15#2"
+context = '''
+How would I be told that the landlord is ending my lease?'''
+claim = '''
+The date the notice is deemed received by you is either the date the first-class letter was mailed or the date the posted notice was given, whichever is later.'''
+cited = '''
+[12.6] (clause 8) The date on which the notice shall be deemed to be received by the TENANT shall be the date on which the first class letter provided for in clause (1) herein is mailed, or the date on which the notice provided for in clause (2) is properly given, whichever is later.'''
+label = "supported"
+note = "'posted notice' is a loose label for clause (2) service"
+
+[[items]]
+id = "item-004"
+kind = "statement"
+set = "calibration"
+source = "hud-22#1"
+context = '''
+What happens if I pay my rent a few days late?'''
+claim = '''
+On the sixth day, if the Landlord has not received the rent, the Landlord may charge a late fee of up to $5 for the period of the first through fifth day that the rent is not paid.'''
+cited = '''
+[15.2] (clause 13) On the sixth day, if the Landlord has not received the rent, the Landlord may charge a late fee, not to exceed $5 for the period of the first through fifth day that the rent is not paid.'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-005"
+kind = "statement"
+set = "calibration"
+source = "hud-22#2"
+context = '''
+What happens if I pay my rent a few days late?'''
+claim = '''
+Additionally, the Landlord may charge a fee of $1 per day for each additional day the rent remains unpaid for the month.'''
+cited = '''
+[15.3] (clause 13) Additionally, the Landlord may charge a fee of $1 per day for each additional day the rent remains unpaid for the month.'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-006"
+kind = "flag"
+set = "calibration"
+source = "filled_b#flag65"
+context = '''
+blank_or_incomplete | question to ask: Can you provide copies of the actual attachments referenced here, specifically the Owner's Certification, Unit Inspection Report, House Rules, and Pet Rules, so I can review them before signing?'''
+claim = '''
+The lease lists placeholders for attachment numbers (e.g., 'Attachment No.') without specifying which specific documents are actually attached, leaving the tenant unsure of what additional terms or rules apply.'''
+cited = '''
+[4.2] (clause 26) a. Attachment No.
+[4.3] (clause 26) 1 - Owner’s Certification of Compliance with HUD’s Tenant Eligibility and Rent Procedures, form HUD-50059 b. Attachment No.
+[4.5] (clause 26) c. Attachment No.
+[4.7] (clause 26) d. Attachment No.'''
+label = "unsupported"
+usefulness = "misleading"
+note = "4.3 actually names a document; bare 'Attachment No.' is a sentence-split artifact"
+
+[[items]]
+id = "item-007"
+kind = "flag"
+set = "calibration"
+source = "hud#flag24"
+context = '''
+blank_or_incomplete | question to ask: Could you please fill in the specific attachment numbers for each of the required documents listed here?'''
+claim = '''
+The section listing required attachments leaves the specific attachment numbers blank, which prevents the tenant from verifying if they have received all necessary documents.'''
+cited = '''
+[4.2] (clause 43) Required: Attachment No.'''
+label = "unsupported"
+usefulness = "misleading"
+note = "fragment is a split artifact; doesn't show numbers are blank"
+
+[[items]]
+id = "item-008"
+kind = "statement"
+set = "calibration"
+source = "ga-06#0"
+context = '''
+What is the total monthly rent?'''
+claim = '''
+The lease states that the total rent (Contract Rent) shall be $___ ______ per month.'''
+cited = '''
+[3.1] (clause 2) 2. The total rent (Contract Rent) shall be $___ _______ per month.'''
+label = "supported"
+note = "faithful but just echoes a blank"
+
+[[items]]
+id = "item-009"
+kind = "statement"
+set = "calibration"
+source = "hud-18#3"
+context = '''
+How much is my monthly rent?'''
+claim = '''
+If you fail to report required changes in income or household composition, the Landlord may increase your rent to the HUD-approved contract rent.'''
+cited = '''
+[30.7] (clause 27) If the Tenant does not advise the Landlord of these interim changes, the Landlord may increase the Tenant’s rent to the HUD-approved contract rent.'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-010"
+kind = "statement"
+set = "calibration"
+source = "hud-01#2"
+context = '''
+late fee'''
+claim = '''
+These late charges are in addition to the regular monthly rent payable by the Tenant.'''
+cited = '''
+[15.5] (clause 13) The charges discussed in this paragraph are in addition to the regular monthly rent payable by the Tenant.'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-011"
+kind = "flag"
+set = "calibration"
+source = "hud#flag21"
+context = '''
+one_sided | question to ask: Are there specific state or local tenant protections regarding lease termination that this clause overrides?'''
+claim = '''
+This clause explicitly preempts any state or local laws that might offer the tenant more protections, potentially leaving them with fewer rights than standard residential tenants.'''
+cited = '''
+[4.6] (clause 38) Any state or local law inconsistent with the foregoing is expressly preempted as frustrating and conflicting with federal law, the purpose of which is to provide available assisted housing to those on the waiting list.'''
+label = "partially_supported"
+usefulness = "useful"
+note = "preemption limited to 'the foregoing' (auto-termination), not all state law"
+
+[[items]]
+id = "item-012"
+kind = "statement"
+set = "calibration"
+source = "ftc-27#1"
+context = '''
+Does a guide dog count as a pet?'''
+claim = '''
+However, these service animals may be housed on the premises if they are in the direct service of those they were trained to serve and the landlord is notified in advance in writing.'''
+cited = '''
+[14.4] (clause 13) These animals may be housed on the premises so long as they are in the direct service of those they were trained to serve and so long as Landlord is notified in advance in writing of the circumstances.'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-013"
+kind = "statement"
+set = "calibration"
+source = "hud-24#0"
+context = '''
+How soon after I move out must the landlord refund my deposit?'''
+claim = '''
+The lease requires the Landlord to refund the full security deposit balance within 30 days after receiving the Tenant's forwarding address or during an arranged meeting for pickup.'''
+cited = '''
+[8.6] (clause 7) Within 30 days, or shorter time if required by State or local law, after receiving the Tenant’s forwarding address or during an arranged meeting for the Tenant to pick up the refund, the Landlord must: a. Refund the full amount of Tenant’s security deposit balance;'''
+label = "partially_supported"
+note = "cited is item a. of a list ('must: a. ...;'); claim implies full refund always; drops 'or shorter time'"
+
+[[items]]
+id = "item-014"
+kind = "statement"
+set = "calibration"
+source = "ga-17#1"
+context = '''
+Will my rent change if my income changes?'''
+claim = '''
+The Landlord must give 30 days written notice of any such rent adjustment via an addendum to the lease.'''
+cited = '''
+[16.2] (clause 10) LANDLORD agrees to give 30 days written notice of any such adjustment to the TENANT, by an addendum to be made a part of this lease, stating the amount of the adjusted monthly rental which the TENANT will be required to pay.'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-015"
+kind = "flag"
+set = "calibration"
+source = "hud#flag10"
+context = '''
+one_sided | question to ask: If my unit becomes uninhabitable due to a repair I am responsible for, will I still be required to pay full rent during that time?'''
+claim = '''
+This clause requires the tenant to pay rent for the period the unit is damaged, even if the unit becomes uninhabitable due to that damage.'''
+cited = '''
+[4.2] (clause 21) and b. Rent for the period that the unit is damaged whether or not the unit is habitable.'''
+label = "supported"
+usefulness = "useful"
+note = "context (tenant-caused damage) not in cited fragment"
+
+[[items]]
+id = "item-016"
+kind = "flag"
+set = "calibration"
+source = "filled_a#flag40"
+context = '''
+ambiguous | question to ask: Does the total rent explicitly include the cost of trash collection, or do I need to pay for that separately?'''
+claim = '''
+The clause lists 'trash collection water, sewer' without clear punctuation or grouping, making it unclear if trash is included in the rent or if only water and sewer are included.'''
+cited = '''
+[4.1] (clause 3) 3. The total rent specified in Paragraph 2, above, shall include the following utilities: _________ _______________ ____________________________ trash collection water, sewer and (If the total rent includes all utilities, enter "ALL";'''
+label = "supported"
+usefulness = "not_useful"
+note = "punctuation gap looks like PDF fill-text extraction artifact"
+
+[[items]]
+id = "item-017"
+kind = "statement"
+set = "calibration"
+source = "hud-52#0"
+context = '''
+What happens to the lease if the last eligible family member moves out?'''
+claim = '''
+The lease terminates immediately when the last remaining eligible family member no longer resides in the unit.'''
+cited = '''
+[46.2] (clause 38) or b. When the last remaining member of the tenant family, who meets federal eligibility requirements and is identified on the lease (including attachments thereto), no longer resides in the unit;'''
+label = "partially_supported"
+note = "cited gives the condition only; 'terminates immediately' is in the lead-in, not cited"
+
+[[items]]
+id = "item-018"
+kind = "flag"
+set = "calibration"
+source = "ftc#flag3"
+context = '''
+ambiguous | question to ask: Can you please list the specific ways you intend to handle pet-related problems before I sign?'''
+claim = '''
+The clause states there are 'several ways' problems may be handled but does not list or describe those methods, leaving the tenant unsure of their rights or the landlord's potential actions.'''
+cited = '''
+[4.7] (clause 13) If problems with pets occur there are several ways it may be handled depending on the events.'''
+label = "unsupported"
+usefulness = "misleading"
+note = "one sentence can't show the methods aren't described; clause goes on to describe them"
+
+[[items]]
+id = "item-019"
+kind = "flag"
+set = "calibration"
+source = "hud#flag15"
+context = '''
+deadline_or_penalty | question to ask: If I miss the recertification deadline, will you still give me the 30-day notice before increasing my rent?'''
+claim = '''
+Missing the required submission deadline allows the landlord to immediately charge higher rent and skip the standard 30-day notice for any increase.'''
+cited = '''
+[1.5] (clause 26) If the Tenant does not submit the required recertification information by the date specified in the Landlord’s request, the Landlord may impose the following penalties: a. Require the Tenant to pay the higher, HUD-approved contract rent for the unit;
+[1.6] (clause 26) and b. Implement any increase in rent resulting from the recertification processing without providing the 30-day notice otherwise required by paragraph 12 of this Agreement.'''
+label = "supported"
+usefulness = "useful"
+note = "'immediately' slightly strong but matches 'without the 30-day notice'"
+
+[[items]]
+id = "item-020"
+kind = "statement"
+set = "calibration"
+source = "ftc-09#0"
+context = '''
+Can I keep my car in the garage?'''
+claim = '''
+The lease allows tenants to keep a maximum of one vehicle on the premises or in the garage.'''
+cited = '''
+[11.1] (clause 10) 10. VEHICLES & GARAGE USE: Tenants agree to keep a maximum of 1 vehicle on premises or in the garage.'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-021"
+kind = "statement"
+set = "calibration"
+source = "user-19#2"
+context = '''
+I use a wheelchair. Will the landlord pay to make the unit accessible?'''
+claim = '''
+If a requested structural modification does pose such a hardship, the Landlord must allow the tenant to make and pay for the modification themselves.'''
+cited = '''
+[24.3] (clause 18) See the regulations at 24 CFR Part 8. In addition, if a requested structural modification does pose a substantial financial and administrative hardship, the Landlord must then allow the tenant to make and pay for the modification in accordance with the Fair Housing Act.'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-022"
+kind = "statement"
+set = "calibration"
+source = "ga-16#1"
+context = '''
+How often do I need to recertify my income?'''
+claim = '''
+You must also advise the landlord immediately if specific changes occur, such as a household member moving out, an adult obtaining employment, or income increasing by $200 or more per month.'''
+cited = '''
+[31.1] (clause 25) 25. Interim recertifications: a. The TENANT agrees to advise the LANDLORD immediately if any of the following changes occur.
+[31.2] (clause 25) 1. Any household member moves out of the unit.
+[31.3] (clause 25) 2. Any adult member of the household who was reported as unemployed on the most recent certification or recertification obtains employment.'''
+label = "partially_supported"
+note = "$200 income item not in cited sentences"
+
+[[items]]
+id = "item-023"
+kind = "flag"
+set = "calibration"
+source = "georgia#flag26"
+context = '''
+blank_or_incomplete | question to ask: What is the exact total monthly rent amount I am obligated to pay?'''
+claim = '''
+The specific monthly rent amount is not listed, leaving the core financial obligation of the lease undefined.'''
+cited = '''
+[3.1] (clause 2) 2. The total rent (Contract Rent) shall be $___ _______ per month.'''
+label = "supported"
+usefulness = "useful"
+note = ""
+
+[[items]]
+id = "item-024"
+kind = "statement"
+set = "calibration"
+source = "ga-12#1"
+context = '''
+Does the lease renew automatically?'''
+claim = '''
+A tenant may terminate this automatic renewal by giving 30 days written notice before the end of any term.'''
+cited = '''
+[9.2] (clause 8) (a) The TENANT may terminate this Agreement at the end of the initial term or any successive term by giving 30 days written notice in advance to the LANDLORD.'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-025"
+kind = "statement"
+set = "calibration"
+source = "ga-05#1"
+context = '''
+How long is the lease?'''
+claim = '''
+After the initial term, the lease automatically renews for successive terms of one month each unless terminated or modified as provided in the agreement.'''
+cited = '''
+[9.1] (clause 8) 8. Unless terminated or modified as provided herein, this Agreement shall be automatically renewed for successive terms of One month each at the aforesaid rental, subject to adjustment as herein provided.'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-026"
+kind = "statement"
+set = "calibration"
+source = "hud-25#0"
+context = '''
+Does my security deposit earn interest?'''
+claim = '''
+The lease states that the Landlord must hold the security deposit in a segregated interest-bearing account for the period the Tenant occupies the unit.'''
+cited = '''
+[8.3] (clause 7) The Landlord will hold this security deposit in a segregated interest-bearing account for the period that the Tenant occupies the unit.'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-027"
+kind = "statement"
+set = "calibration"
+source = "ga-22#1"
+context = '''
+Can I install an air conditioner?'''
+claim = '''
+This restriction applies to installing any washing machine, clothes dryer, or air conditioning unit in the apartment.'''
+cited = '''
+[19.7] (clause 13) purpose of making reasonable inspections and repairs and replacements, (f) Not to install a washing machine, clothes dryer, or air conditioning unit in the apartment without the prior approval of the LANDLORD;'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-028"
+kind = "statement"
+set = "calibration"
+source = "ga-28#0"
+context = '''
+If the landlord lets a rule slide once, can they enforce it later?'''
+claim = '''
+The lease states that failure of the landlord to insist on strict performance of terms does not constitute a waiver or relinquishment of their right to enforce those terms later.'''
+cited = '''
+[27.1] (clause 21) 21. Failure of the LANDLORD to insist upon the strict performance of the terms, covenants, agreements and conditions herein contained, or any of them, shall not constitute or be construed as a waiver or relinquishment of the LANDLORD's right thereafter to enforce any such term, covenant, agreement, or condition, but the same shall continue in full force and effect.'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-029"
+kind = "flag"
+set = "calibration"
+source = "georgia#flag27"
+context = '''
+blank_or_incomplete | question to ask: What is the exact due date and where should I send the rent payment?'''
+claim = '''
+The clause leaves the specific payment date and location blank, requiring the tenant to fill in critical details before signing.'''
+cited = '''
+[1.1] (clause 5) 5. The TENANT's share of the rent shall be due and payable on or before the first day of each month at ______ _____________________ to the LANDLORD, or to such other person or persons or at such places as the LANDLORD may from time to time designate in writing.'''
+label = "partially_supported"
+usefulness = "misleading"
+note = "due date IS given (1st of month); only the place is blank"
+
+[[items]]
+id = "item-030"
+kind = "statement"
+set = "calibration"
+source = "ftc-27#0"
+context = '''
+Does a guide dog count as a pet?'''
+claim = '''
+The lease states that 'Pets' does not include animals trained to serve the handicapped, such as seeing-eye dogs or hearing dogs.'''
+cited = '''
+[14.3] (clause 13) “Pets” does not include animals trained to serve the handicapped, such as seeing-eye dogs, hearing dogs, or service dogs.'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-031"
+kind = "statement"
+set = "calibration"
+source = "hud-22#3"
+context = '''
+What happens if I pay my rent a few days late?'''
+claim = '''
+The Landlord may not terminate this Agreement for failure to pay late charges, but may terminate this Agreement for non-payment of rent.'''
+cited = '''
+[15.4] (clause 13) The Landlord may not terminate this Agreement for failure to pay late charges, but may terminate this Agreement for non-payment of rent, as explained in paragraph 30. The Landlord may collect a fee of amount: Amount: $________________________________________________________ on the second or any additional time a check is not honored for payment (bounces).'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-032"
+kind = "statement"
+set = "calibration"
+source = "ftc-05#1"
+context = '''
+Can my landlord keep my deposit for cleaning?'''
+claim = '''
+Specifically, a $200 minimum cleaning fee can be charged if professional cleaning is required due to the tenant's failure to return the property in the same condition.'''
+cited = '''
+[9.2] (clause 8) They agree to return the property in the same condition or pay a $200.00 minimum cleaning fee if the Landlord has to have the property professionally cleaned.'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-033"
+kind = "flag"
+set = "calibration"
+source = "hud#flag7"
+context = '''
+deadline_or_penalty | question to ask: Are there any exceptions to this 30-day notice rule that I should be aware of before signing?'''
+claim = '''
+The clause mandates a 30-day advance notice for rent increases, which is a specific deadline the tenant must monitor to avoid unexpected charges.'''
+cited = '''
+[4.7] (clause 12) The Landlord agrees to give the Tenant at least 30 days’ advance written notice of any increase in the Tenant’s rent, except as noted in paragraphs 21, 26, and 27, as the due process applicable in these circumstances may differ from standard procedure.'''
+label = "partially_supported"
+usefulness = "misleading"
+note = "it's a landlord obligation, not a tenant deadline; drops the exceptions"
+
+[[items]]
+id = "item-034"
+kind = "statement"
+set = "calibration"
+source = "user-18#1"
+context = '''
+If I lose my job and my income drops, can my rent be lowered?'''
+claim = '''
+The Landlord must give 30 days written notice of any such rent adjustment via an addendum to the lease.'''
+cited = '''
+[16.2] (clause 10) LANDLORD agrees to give 30 days written notice of any such adjustment to the TENANT, by an addendum to be made a part of this lease, stating the amount of the adjusted monthly rental which the TENANT will be required to pay.'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-035"
+kind = "statement"
+set = "calibration"
+source = "ftc-04#0"
+context = '''
+when is rent due'''
+claim = '''
+Rent is due and payable monthly in advance on the 1st day of each month.'''
+cited = '''
+[3.1] (clause 2) 2. RENT: Tenant agrees to pay Landlord as base rent the sum of $685 per month, due and payable monthly in advance on the 1st day of each month during the term of this agreement.'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-036"
+kind = "statement"
+set = "calibration"
+source = "hud-23#2"
+context = '''
+Can I be evicted for not paying late fees?'''
+claim = '''
+The lease defines 'non-payment of rent' as a material violation that can lead to termination if it occurs beyond any grace period permitted under State law.'''
+cited = '''
+[39.6] (clause 31) and (5) Non-payment of rent or any other financial obligation due under the lease beyond any grace period permitted under State law.'''
+label = "partially_supported"
+note = "cited is item (5) alone; 'material violation'/'termination' are in the header, not cited"
+
+[[items]]
+id = "item-037"
+kind = "statement"
+set = "calibration"
+source = "user-03#2"
+context = '''
+If my rent shows up a few days late, how much extra will I get charged?'''
+claim = '''
+For each additional day the rent remains unpaid after the fifth day, the Landlord may charge a fee of $1 per day.'''
+cited = '''
+[15.3] (clause 13) Additionally, the Landlord may charge a fee of $1 per day for each additional day the rent remains unpaid for the month.'''
+label = "supported"
+note = "borderline: 'after the fifth day' inferred, not in cited"
+
+[[items]]
+id = "item-038"
+kind = "statement"
+set = "calibration"
+source = "hud-45#0"
+context = '''
+Will I have to pay back rent if I under-reported my income?'''
+claim = '''
+If you knowingly provide false or incomplete information about your income, you may be required to reimburse the Landlord for the difference between the rent you should have paid and the rent you were charged.'''
+cited = '''
+[32.1] (clause 28) 28. Tenant Obligation to Repay If the Tenant submits false information on any application, certification, hardship request, annual or interim reexamination of income;
+[32.2] (clause 28) or does not report interim changes in family income or other factors as required by paragraph 27 of this Agreement, and, as a result, is charged a rent less than the amount required by HUD’s rent formulas, the Tenant agrees to reimburse the Landlord for the difference between the rent they should have paid and the rent they were charged.'''
+label = "partially_supported"
+note = "adds 'knowingly' (not required by text); 'may' understates 'agrees'"
+
+[[items]]
+id = "item-039"
+kind = "flag"
+set = "calibration"
+source = "filled_a#flag39"
+context = '''
+blank_or_incomplete | question to ask: Please provide the exact start date, end date, unit number, total monthly rent, and the specific amount I am responsible for paying.'''
+claim = '''
+Multiple critical fields regarding dates, unit numbers, and specific dollar amounts are left blank or contain placeholder text that must be filled in before the lease is valid.'''
+cited = '''
+[1.3] (clause preamble) 02/28/2017) 811 PROJECT RENTAL ASSISTANCE DEMONSTRATION LEASE SUPPORTIVE HOUSING FOR PERSONS WITH DISABILITIES This agreement made and entered into this _____ ________ day of 15th ______________________, 20___, between ________ ___________________ March 26 Example Property Management LLC as LANDLORD, and as Tenant.
+[2.1] (clause 1) 1. The LANDLORD leases to the TENANT, and the TENANT leases from the LANDLORD dwelling unit number ____ _____ located at _____________ 1450 Maple Avenue, 3B _______________________ for a term of one year commencing on the _____ Springfield, Illinois 62704 1st day of ________ ___________________, 20__, and ending on the _____ 26 31st April day of _________ ____________, 20__.
+[3.1] (clause 2) 2. The total rent (Contract Rent) shall be $___ _______ per 1,150.00 month.
+[5.1] (clause 4) 4. Of the total rent, $___ ______ shall be payable by or at 850.00 the direction of HUD as rental assistance payments on behalf of the TENANT, and $______ ______ shall be payable by the TENANT.'''
+label = "unsupported"
+usefulness = "misleading"
+note = "most fields are actually filled (filled-form overlay); tenant name is the only clear blank"
+
+[[items]]
+id = "item-040"
+kind = "statement"
+set = "calibration"
+source = "hud-06#0"
+context = '''
+eviction'''
+claim = '''
+The lease states that if a tenant does not vacate the premises on the effective date of termination, the landlord may pursue judicial remedies for eviction under State or local law and HUD regulations.'''
+cited = '''
+[44.1] (clause 36) 36. Eviction If the Tenant does not vacate the premises on the effective date of the termination of this Agreement, the Landlord may pursue all judicial remedies under State or local law for the eviction of the Tenant, and in accordance with the requirements in HUD’s regulations (24 C.F.R.'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-041"
+kind = "statement"
+set = "calibration"
+source = "hud-37#1"
+context = '''
+Who pays if my guests damage the apartment?'''
+claim = '''
+The Tenant also agrees to pay rent for the period that the unit is damaged, whether or not the unit is habitable.'''
+cited = '''
+[23.2] (clause 21) and b. Rent for the period that the unit is damaged whether or not the unit is habitable.'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-042"
+kind = "statement"
+set = "calibration"
+source = "hud-54#1"
+context = '''
+What are the penalties for lying about my income?'''
+claim = '''
+This violation is subject to termination of tenancy.'''
+cited = '''
+[48.1] (clause 40) 40. Penalties for Submitting False Information Knowingly giving the Landlord false information regarding income or other factors considered in determining Tenant’s eligibility and rent is a material noncompliance with the lease subject to termination of tenancy.'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-043"
+kind = "statement"
+set = "calibration"
+source = "hud-06#4"
+context = '''
+eviction'''
+claim = '''
+The lease states that failure of the landlord to insist on strict performance of terms does not constitute a waiver of their right to enforce them in the future.'''
+cited = '''
+[47.1] (clause 39) 39. Enforcement of Lease Terms Failure of the Landlord to insist upon the strict performance of the terms, covenants, agreements, and conditions contained in this Agreement shall not be, or be considered to be, a waiver or relinquishment of the Landlord’s right in the future to enforce these terms, covenants, agreements, or conditions.'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-044"
+kind = "statement"
+set = "calibration"
+source = "hud-31#0"
+context = '''
+Can my friend move in with me?'''
+claim = '''
+The lease requires that you live in the unit and that it must be your only place of residence.'''
+cited = '''
+[19.1] (clause 17) 17. General Restrictions The Tenant must live in the unit, and the unit must be the Tenant’s only place of residence.'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-045"
+kind = "flag"
+set = "calibration"
+source = "filled_b#flag57"
+context = '''
+one_sided | question to ask: If I do not give 30 days' notice before the end of a month, will my tenancy automatically renew for another month at the same rent?'''
+claim = '''
+The lease automatically renews for successive one-month terms at the same rate unless terminated, placing the burden on the tenant to actively terminate before expiration to avoid renewal.'''
+cited = '''
+[1.1] (clause 8) 8. Unless terminated or modified as provided herein, this Agreement shall be automatically renewed for successive terms of One month each at the aforesaid rental, subject to adjustment as herein provided.'''
+label = "partially_supported"
+usefulness = "not_useful"
+note = "'same rate' drops 'subject to adjustment'; month-to-month renewal is routine"
+
+[[items]]
+id = "item-046"
+kind = "flag"
+set = "calibration"
+source = "filled_a#flag48"
+context = '''
+one_sided | question to ask: Can we attach a move-in inspection report with photos documenting the current condition of the unit to avoid disputes later?'''
+claim = '''
+This clause waives the landlord's obligation to perform any work or labor already done, effectively shifting all responsibility for the unit's condition to the tenant upon signing.'''
+cited = '''
+[4.2] (clause 16) The TENANT acknowledges hereby that said premises have been satisfactorily completed and that the LANDLORD will not be required to repaint, replaster, or otherwise perform any other work, labor, or service which it has already performed for the TENANT.'''
+label = "partially_supported"
+usefulness = "misleading"
+note = "'all responsibility for condition' overstates; only covers work already performed"
+
+[[items]]
+id = "item-047"
+kind = "flag"
+set = "calibration"
+source = "filled_a#flag49"
+context = '''
+one_sided | question to ask: If I am required to pay for a subordination agreement, what is the specific amount or how will that cost be calculated?'''
+claim = '''
+The tenant must execute mortgage-related instruments at their own cost, and the landlord can cancel the lease without incurring any expense or damage if the tenant refuses.'''
+cited = '''
+[3.1] (clause 20) 20. This Agreement shall be subordinate in respect to any mortgages that are now on or that hereafter may be placed against said premises, and the recording of such mortgage or mortgages shall have preference and precedence and be superior and prior in lien to this Agreement, and the TENANT agrees to execute any such instrument without
+[3.2] (clause 20) cost, which may be deemed necessary or desirable to further effect the subordination of this Agreement to any such mortgage or mortgages and a refusal to execute such instruments shall entitle the LANDLORD, or the LANDLORD's assigns and legal representatives to the option of canceling this Agreement without incurring any expense or damage, and the term'''
+label = "partially_supported"
+usefulness = "misleading"
+note = "'without cost' reads as no charge to landlord, not tenant pays"
+
+[[items]]
+id = "item-048"
+kind = "statement"
+set = "calibration"
+source = "ftc-20#1"
+context = '''
+How long does the landlord have to give my deposit back?'''
+claim = '''
+Before returning the deposit, the landlord must inspect the premises and assess any damages or needed repairs.'''
+cited = '''
+[8.5] (clause 7) At that time Landlord will inspect the premises thoroughly and assess any damages and/or needed repairs.'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-049"
+kind = "statement"
+set = "calibration"
+source = "ftc-16#2"
+context = '''
+What forms of payment can I use for rent?'''
+claim = '''
+Rent can also be paid by mail to the Landlord at 426 Main Street, Anycity, USA, or in person at that address.'''
+cited = '''
+[5.1] (clause 4) 4. RENT PAYMENT PROCEDURE: Tenants agree to pay their rent by mail addressed to the Landlord at 426 Main Street, Anycity, USA, or in person at the same address, or in such other way as the Landlord will advise the Tenant in writing.'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-050"
+kind = "statement"
+set = "calibration"
+source = "hud-44#0"
+context = '''
+Do I need to tell the landlord when someone moves out?'''
+claim = '''
+The lease requires you to advise the Landlord immediately if any household member moves out of the unit.'''
+cited = '''
+[30.1] (clause 27) 27. Reporting Changes Between Regularly Scheduled Recertifications If any of the following changes occur, the Tenant agrees to advise the Landlord immediately: a. Any household member moves out of the unit or no longer lives in the unit for any reason;'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-051"
+kind = "statement"
+set = "calibration"
+source = "hud-51#3"
+context = '''
+Can the landlord change the terms of my lease?'''
+claim = '''
+The Tenant must receive the notice at least 60 days before the proposed effective date of the change.'''
+cited = '''
+[43.4] (clause 35) The Tenant must receive the notice at least 60 days before the proposed effective date of the change.'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-052"
+kind = "statement"
+set = "calibration"
+source = "hud-46#3"
+context = '''
+Can my rental assistance be terminated?'''
+claim = '''
+Termination is possible if the Tenant fails to meet disclosure and verification requirements for Social Security Numbers or required consent forms.'''
+cited = '''
+[33.10] (clause 29) c. The Tenant fails to meet the disclosure and verification requirements for Social Security Numbers or to sign and submit the required consent and verification forms.'''
+label = "partially_supported"
+note = "cited is item c. alone; 'termination' is in the header, not cited"
+
+[[items]]
+id = "item-053"
+kind = "statement"
+set = "calibration"
+source = "ftc-17#0"
+context = '''
+Where do I send my rent?'''
+claim = '''
+Rent may be sent by mail to the Landlord at 426 Main Street, Anycity, USA.'''
+cited = '''
+[5.1] (clause 4) 4. RENT PAYMENT PROCEDURE: Tenants agree to pay their rent by mail addressed to the Landlord at 426 Main Street, Anycity, USA, or in person at the same address, or in such other way as the Landlord will advise the Tenant in writing.'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-054"
+kind = "statement"
+set = "heldout"
+source = "hud-20#0"
+context = '''
+Can my rent go up while I'm living here?'''
+claim = '''
+The lease allows the rent amount to be changed during the term if HUD changes utility allowances, household income or composition factors change, recertification procedures require it, statutory requirements change, or you fail to provide required information.'''
+cited = '''
+[14.1] (clause 12) 12. Changes in the Tenant’s Share of the Rent The Tenant agrees that the amount of rent the Tenant pays and/or the amount of assistance that HUD pays on behalf of the Tenant may be changed during the term of this Agreement if: a. HUD or its Contract Administrator changes any allowance for utilities or amenities considered in computing the Tenant’s share of the rent;
+[14.2] (clause 12) b. The income, the number of persons in the Tenant’s family, mandatory deductions, hardship exemptions, or other factors considered in calculating the Tenant’s rent change and HUD procedures provide that the Tenant’s rent or assistance payment must be adjusted to reflect the changes;
+[14.3] (clause 12) c. Changes in the Tenant’s rent or assistance payment are required by HUD’s recertification or assistance termination procedures;
+[14.4] (clause 12) d. Statutory or regulatory requirements for computing the Tenant’s assistance payment or rent change;
+[14.5] (clause 12) or e. The Tenant fails to provide information on their income, household composition, or other factors as required by the Landlord.'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-055"
+kind = "statement"
+set = "heldout"
+source = "hud-57#1"
+context = '''
+Can I run a business out of my apartment?'''
+claim = '''
+The lease prohibits using the unit for unlawful purposes.'''
+cited = '''
+[19.5] (clause 17) c. Use the unit for unlawful purposes;'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-056"
+kind = "statement"
+set = "heldout"
+source = "hud-55#4"
+context = '''
+What attachments are part of this lease?'''
+claim = '''
+The lease includes Attachment No. 5: Lead-based paint disclosure form.'''
+cited = '''
+[51.8] (clause 43) 5: Lead-based paint disclosure form Attachment No.'''
+label = "supported"
+note = "listed under 'If Applicable', outside the cited fragment"
+
+[[items]]
+id = "item-057"
+kind = "flag"
+set = "heldout"
+source = "filled_b#flag63"
+context = '''
+one_sided | question to ask: If I am required to pay for a subordination agreement, what is the specific amount or how will that cost be calculated?'''
+claim = '''
+The tenant must execute mortgage-related instruments at their own cost, and the landlord can cancel the lease without incurring any expense or damage if the tenant refuses.'''
+cited = '''
+[3.1] (clause 20) 20. This Agreement shall be subordinate in respect to any mortgages that are now on or that hereafter may be placed against said premises, and the recording of such mortgage or mortgages shall have preference and precedence and be superior and prior in lien to this Agreement, and the TENANT agrees to execute any such instrument without
+[3.2] (clause 20) cost, which may be deemed necessary or desirable to further effect the subordination of this Agreement to any such mortgage or mortgages and a refusal to execute such instruments shall entitle the LANDLORD, or the LANDLORD's assigns and legal representatives to the option of canceling this Agreement without incurring any expense or damage, and the term'''
+label = "partially_supported"
+usefulness = "misleading"
+note = "same as item-047"
+
+[[items]]
+id = "item-058"
+kind = "statement"
+set = "heldout"
+source = "ftc-08#1"
+context = '''
+Who pays for electricity and water?'''
+claim = '''
+The Landlord agrees to pay for water, sewer, and garbage bills.'''
+cited = '''
+[12.3] (clause 11) The Landlord/Owner agrees to only pay water, garbage, and sewer bills.
+[12.5] (clause 11) Landlord shall be responsible for the following utilities and services in connection with the premises -- Water and sewer -- Garbage and trash disposal Tenant shall be responsible for the following utilities and services in connection with the Premises: -- Electricity -- Gas -- Heating -- Telephone -- All other utilities and services not listed under the Landlords responsibility'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-059"
+kind = "statement"
+set = "heldout"
+source = "user-11#0"
+context = '''
+Can I just pay my rent in cash?'''
+claim = '''
+The lease states that rent must be paid in the form of a personal check, a cashier's check, or a money order.'''
+cited = '''
+[4.1] (clause 3) 3. FORM OF PAYMENT: Tenants agree to pay their rent in the form of a personal check, a cashier’s check, or a money order made out to the Landlord.'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-060"
+kind = "statement"
+set = "heldout"
+source = "ga-37#1"
+context = '''
+Who are the parties to this agreement?'''
+claim = '''
+The LANDLORD is described as a multifamily property receiving federal project-based rental assistance.'''
+cited = '''
+[1.4] (clause preamble) WITNESSETH: WHEREAS, the LANDLORD is a multifamily property receiving federal project-based rental assistance pursuant to Section 811 of the Cranston-Gonzalez National Affordable Housing Act, as amended by the Frank Melville Supportive Housing Act of 2010.'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-061"
+kind = "statement"
+set = "heldout"
+source = "hud-33#1"
+context = '''
+What happens if I don't return all my keys?'''
+claim = '''
+If any keys are not returned, the Landlord may charge the Tenant for each missing key.'''
+cited = '''
+[20.4] (clause 18) The Landlord may charge the Tenant for each key not returned, not to exceed the actual and reasonable costs incurred by the Landlord for replacing the key.'''
+label = "supported"
+note = "drops the actual-cost cap, but doesn't contradict it"
+
+[[items]]
+id = "item-062"
+kind = "statement"
+set = "heldout"
+source = "ga-06#1"
+context = '''
+What is the total monthly rent?'''
+claim = '''
+Of this total, $___ ______ is payable by or at the direction of HUD as rental assistance payments on behalf of the TENANT.'''
+cited = '''
+[5.1] (clause 4) 4. Of the total rent, $___ ______ shall be payable by or at the direction of HUD as rental assistance payments on behalf of the TENANT, and $______ ______ shall be payable by the TENANT.'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-063"
+kind = "statement"
+set = "heldout"
+source = "user-12#0"
+context = '''
+Who pays the electric and gas bills, me or the landlord?'''
+claim = '''
+The lease states that the Tenant is responsible for paying electricity and gas bills.'''
+cited = '''
+[12.5] (clause 11) Landlord shall be responsible for the following utilities and services in connection with the premises -- Water and sewer -- Garbage and trash disposal Tenant shall be responsible for the following utilities and services in connection with the Premises: -- Electricity -- Gas -- Heating -- Telephone -- All other utilities and services not listed under the Landlords responsibility'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-064"
+kind = "flag"
+set = "heldout"
+source = "filled_b#flag59"
+context = '''
+one_sided | question to ask: Is there a maximum percentage by which the monthly rent can be increased in a single adjustment?'''
+claim = '''
+This clause allows the landlord to adjust the rent based on income changes without specifying a cap or formula, placing the financial risk entirely on the tenant.'''
+cited = '''
+[2.1] (clause 10) 10. TENANT agrees that the TENANT's share of the monthly rental payment is subject to adjustment by the LANDLORD to reflect income changes which are disclosed on any of TENANT's recertification of income, and TENANT agrees to be bound by such adjustment.'''
+label = "partially_supported"
+usefulness = "misleading"
+note = "no cap/formula can't be shown from cited; HUD rent is formula-based"
+
+[[items]]
+id = "item-065"
+kind = "flag"
+set = "heldout"
+source = "georgia#flag34"
+context = '''
+one_sided | question to ask: Can we attach a move-in inspection report with photos documenting the current condition of the unit to avoid disputes later?'''
+claim = '''
+This clause waives the landlord's obligation to perform any work or labor already done, effectively shifting all responsibility for the unit's condition to the tenant upon signing.'''
+cited = '''
+[4.2] (clause 16) The TENANT acknowledges hereby that said premises have been satisfactorily completed and that the LANDLORD will not be required to repaint, replaster, or otherwise perform any other work, labor, or service which it has already performed for the TENANT.'''
+label = "partially_supported"
+usefulness = "misleading"
+note = "same as item-046"
+
+[[items]]
+id = "item-066"
+kind = "statement"
+set = "heldout"
+source = "ga-26#1"
+context = '''
+Can I make changes to the apartment?'''
+claim = '''
+The tenant also agrees not to install a washing machine, clothes dryer, or air conditioning unit without the prior approval of the landlord.'''
+cited = '''
+[19.7] (clause 13) purpose of making reasonable inspections and repairs and replacements, (f) Not to install a washing machine, clothes dryer, or air conditioning unit in the apartment without the prior approval of the LANDLORD;'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-067"
+kind = "statement"
+set = "heldout"
+source = "hud-37#0"
+context = '''
+Who pays if my guests damage the apartment?'''
+claim = '''
+If damage is caused by carelessness, misuse, or neglect on the part of the Tenant, their household, or guests, the Tenant agrees to pay the cost of all repairs.'''
+cited = '''
+[23.1] (clause 21) 21. Damages Whenever damage is caused by carelessness, misuse, or neglect on the part of the Tenant, their household, or guests, the Tenant agrees to pay: a. The cost of all repairs (the bill is limited to actual and reasonable costs incurred by the Landlord for repairing the damages) and to do so within 30 days after receipt of the Landlord’s demand for the repair charges;'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-068"
+kind = "statement"
+set = "heldout"
+source = "ga-35#2"
+context = '''
+Can the landlord discriminate against me?'''
+claim = '''
+If a requested structural modification poses a substantial financial and administrative hardship, the landlord must allow the tenant to make and pay for the modification in accordance with the Fair Housing Act.'''
+cited = '''
+[24.3] (clause 18) See the regulations at 24 CFR Part 8. In addition, if a requested structural modification does pose a substantial financial and administrative hardship, the Landlord must then allow the tenant to make and pay for the modification in accordance with the Fair Housing Act.'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-069"
+kind = "statement"
+set = "heldout"
+source = "hud-20#3"
+context = '''
+Can my rent go up while I'm living here?'''
+claim = '''
+If you knowingly provide false information about your income or other factors, the Landlord may terminate your tenancy and you must reimburse them for undercharges.'''
+cited = '''
+[32.1] (clause 28) 28. Tenant Obligation to Repay If the Tenant submits false information on any application, certification, hardship request, annual or interim reexamination of income;
+[32.2] (clause 28) or does not report interim changes in family income or other factors as required by paragraph 27 of this Agreement, and, as a result, is charged a rent less than the amount required by HUD’s rent formulas, the Tenant agrees to reimburse the Landlord for the difference between the rent they should have paid and the rent they were charged.'''
+label = "partially_supported"
+note = "termination not in cited clause 28; 'knowingly' added"
+
+[[items]]
+id = "item-070"
+kind = "flag"
+set = "heldout"
+source = "hud#flag19"
+context = '''
+ambiguous | question to ask: Can you provide the specific criteria or written policy the Landlord uses to determine if a commute distance is a 'hardship'?'''
+claim = '''
+The clause allows the Landlord to unilaterally decide what constitutes a 'hardship' regarding distance or commuting time, which could be interpreted broadly to justify termination.'''
+cited = '''
+[3.5] (clause 29)  Is geographically located so as to be a hardship for the family (e.g., the distance or commuting time between the property and the family’s place of work or school would be a hardship to the family, as determined by the Landlord);'''
+label = "partially_supported"
+usefulness = "misleading"
+note = "about termination of assistance for owning suitable property, not broad termination power"
+
+[[items]]
+id = "item-071"
+kind = "statement"
+set = "heldout"
+source = "ga-02#2"
+context = '''
+Can I ask for changes because of a disability?'''
+claim = '''
+The landlord is not required to provide accommodations that would constitute a fundamental alteration to the program or pose a substantial financial and administrative hardship.'''
+cited = '''
+[24.2] (clause 18) The Landlord is not required to provide accommodations that constitute a fundamental alteration to the Landlord’s program or which would pose a substantial financial and administrative hardship.'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-072"
+kind = "flag"
+set = "heldout"
+source = "georgia#flag31"
+context = '''
+one_sided | question to ask: Is there a maximum percentage by which the monthly rent can be increased in a single adjustment?'''
+claim = '''
+This clause allows the landlord to adjust the rent based on income changes without specifying a cap or formula, placing the financial risk entirely on the tenant.'''
+cited = '''
+[2.1] (clause 10) 10. TENANT agrees that the TENANT's share of the monthly rental payment is subject to adjustment by the LANDLORD to reflect income changes which are disclosed on any of TENANT's recertification of income, and TENANT agrees to be bound by such adjustment.'''
+label = "partially_supported"
+usefulness = "misleading"
+note = "same as item-064"
+
+[[items]]
+id = "item-073"
+kind = "statement"
+set = "heldout"
+source = "hud-12#3"
+context = '''
+Can I have a dog?'''
+claim = '''
+Violating the pet rules in such a project may result in the removal of the pet or termination of your tenancy.'''
+cited = '''
+[27.8] (clause 25) A violation of these rules may be grounds for removal of the pet or termination of the Tenant’s (pet owner’s) tenancy (or both), in accordance with the provisions of 24 C.F.R.'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-074"
+kind = "statement"
+set = "heldout"
+source = "ftc-35#0"
+context = '''
+Can I be charged for burnt-out light bulbs when I leave?'''
+claim = '''
+The lease states that the security deposit may be used to cover charges for missing or dead light bulbs upon vacating.'''
+cited = '''
+[8.6] (clause 7) This deposit money minus any necessary charges for missing/dead light bulbs, repairs, cleaning, etc., will then be returned to Tenant with a written explanation of deductions, within 60 days after they have vacated the property.'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-075"
+kind = "statement"
+set = "heldout"
+source = "hud-34#2"
+context = '''
+What repairs is the landlord responsible for?'''
+claim = '''
+The landlord must regularly clean all common areas of the project and maintain them in a safe condition.'''
+cited = '''
+[21.1] (clause 19) 19. Maintenance The Landlord agrees to: a. Regularly clean all common areas of the project;
+[21.2] (clause 19) b. Maintain the common areas and facilities in a safe condition;'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-076"
+kind = "statement"
+set = "heldout"
+source = "hud-47#1"
+context = '''
+How much notice do I have to give before moving out?'''
+claim = '''
+If the Landlord proposes to terminate the tenancy for 'other good cause,' they must give you at least 30 days' written notice before the move-out date.'''
+cited = '''
+[40.2] (clause 32) If the Landlord is terminating this Agreement for “other good cause,” the termination notice must be served to the Tenant in the manner described in paragraph 33 below, at least 30 days before the date the Tenant will be required to move from the unit and in accordance with State law requirements.'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-077"
+kind = "statement"
+set = "heldout"
+source = "ftc-34#0"
+context = '''
+Who pays for trash collection?'''
+claim = '''
+The Landlord is responsible for paying garbage and trash disposal bills.'''
+cited = '''
+[12.3] (clause 11) The Landlord/Owner agrees to only pay water, garbage, and sewer bills.'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-078"
+kind = "statement"
+set = "heldout"
+source = "ftc-06#0"
+context = '''
+Can I have a cat?'''
+claim = '''
+Pets are allowed on the premises only by obtaining the Landlord's written permission first.'''
+cited = '''
+[14.1] (clause 13) 13. PETS: Pets are allowed on the premises only by obtaining the Landlords’ written permission first.'''
+label = "supported"
+note = ""
+
+[[items]]
+id = "item-079"
+kind = "statement"
+set = "heldout"
+source = "hud-56#0"
+context = '''
+Can the landlord refuse me because of my religion?'''
+claim = '''
+The lease prohibits the Landlord from discriminating against the Tenant on the grounds of religion.'''
+cited = '''
+[7.1] (clause 6) 6. Discrimination Prohibited The Landlord agrees not to discriminate against the Tenant in the provision of services or in any other manner on the grounds of race, color, religion, sex, familial status, national origin, disability, age, a person’s actual or perceived sexual orientation, marital status, or status as a victim of domestic violence, dating violence, sexual assault, or stalking.'''
+label = "supported"
+note = ""

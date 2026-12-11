@@ -18,7 +18,8 @@ def describe(run: dict[str, Any]) -> str:
     meta = run["meta"]
     lines = [
         f"# {meta['suite']} on {meta['split']}  (dataset {meta['dataset_version']})",
-        f"commit {meta['git_commit'][:10]}{' (uncommitted changes)' if meta['git_dirty'] else ''}"
+        f"commit {meta.get('git_commit', 'unknown')[:10]}"
+        f"{' (uncommitted changes)' if meta.get('git_dirty') else ''}"
         f" | {meta['started_at']} | config {meta['config']}",
         "",
     ]

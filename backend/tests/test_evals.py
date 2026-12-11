@@ -243,3 +243,89 @@ def test_compare_lists_flipped_questions() -> None:
     assert "cited_gold" in report
     assert "worse in B: q1" in report
     assert "better in B: q2" in report
+
+
+# --- Faithfulness labelling and agreement --------------------------------------------------------
+
+
+def test_cohen_kappa() -> None:
+    from leaselens.evals.stats import cohen_kappa
+
+    assert cohen_kappa(["a", "b", "a", "b"], ["a", "b", "a", "b"]) == 1.0
+    assert cohen_kappa(["a", "a", "b", "b"], ["a", "b", "a", "b"]) == 0.0  # chance level
+    # 3 of 4 agree; both raters use a 50/50 split, so chance agreement is 0.5: (0.75-0.5)/0.5
+    assert cohen_kappa(["a", "a", "b", "b"], ["a", "a", "b", "a"]) == pytest.approx(0.5)
+    with pytest.raises(ValueError, match="equally long"):
+        cohen_kappa(["a"], [])
+
+
+def _qa_run(n: int) -> dict[str, Any]:
+    records = [
+        {
+            "id": f"q{i}",
+            "lease": "hud" if i % 3 else "ftc",
+            "question": f"Question {i}?",
+            "statements": [
+                {
+                    "text": f"Claim {i}.",
+                    "kind": "lease_says",
+                    "citations": [{"id": "1.1", "clause": "7", "text": "It's ''' quoted."}],
+                },
+                {"text": "Ask.", "kind": "explanation", "citations": []},
+            ],
+        }
+        for i in range(n)
+    ]
+    return {"meta": {"suite": "qa"}, "records": records}
+
+
+def test_label_file_round_trip(tmp_path: Path) -> None:
+    from leaselens.evals.labels import read_labels, sample_items, write_label_file
+
+    items = sample_items([_qa_run(30)], None, statements=12, flags=0)
+    path = tmp_path / "labels.toml"
+    write_label_file(items, path, ["run.json"])
+
+    assert len(items) == 12
+    assert {i["set"] for i in items} == {"calibration", "heldout"}
+    assert sum(i["set"] == "calibration" for i in items) == 8
+    assert {i["lease"] for i in items} == {"hud", "ftc"}  # stratified
+    assert sample_items([_qa_run(30)], None, statements=12, flags=0) == items  # seeded
+
+    with pytest.raises(ValueError, match="Missing or invalid labels"):
+        read_labels(path)  # nothing labelled yet
+    path.write_text(path.read_text().replace('label = ""', 'label = "supported"'))
+    labelled = read_labels(path)
+    assert labelled[0]["claim"].startswith("Claim")
+    assert "''' quoted" in labelled[0]["cited"]  # awkward quotes survive the TOML round trip
+
+
+def test_committed_analysis_dataset_is_valid() -> None:
+    from leaselens.evals.dataset import load_analysis_dataset
+
+    datasets = BACKEND_DIR / "evals" / "datasets"
+    dataset = load_analysis_dataset(
+        datasets / "analysis.toml",
+        [datasets / "qa.toml", datasets / "user_questions.toml"],
+        BACKEND_DIR,
+    )
+    used = {t.lease for t in dataset.terms} | {m.lease for m in dataset.must_flag}
+    leases = {key: dataset.leases[key] for key in used}
+    clauses = {}
+    for key, lease in leases.items():
+        import hashlib
+
+        assert hashlib.sha256(lease.file.read_bytes()).hexdigest() == lease.sha256, key
+        document = extract_pdf_document(
+            lease.file.read_bytes(),
+            filename=lease.file.name,
+            limits=UploadLimits(max_bytes=50 * 1024 * 1024, max_pages=500),
+        )
+        clauses[key] = {c.section_number or PREAMBLE for c in chunk_document(document.pages).chunks}
+    for term in dataset.terms:
+        assert set(term.clauses) <= clauses[term.lease], f"{term.lease}:{term.key}"
+        assert term.values == [] or term.statuses == ["stated"], f"{term.lease}:{term.key}"
+    for must in dataset.must_flag:
+        assert must.clause in clauses[must.lease], f"{must.lease}:{must.clause}"
+    assert {t.split for t in dataset.terms if t.lease == "filled_c"} == {"test"}
+    assert len({(t.lease, t.key) for t in dataset.terms}) == len(dataset.terms)

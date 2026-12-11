@@ -91,3 +91,49 @@ def check_dataset(
             if missing:
                 problems.append(f"{q.id}: gold clause(s) {sorted(missing)} not found in the lease")
     return problems
+
+
+# --- Lease-analysis dataset --------------------------------------------------------------------
+
+
+class TermExpectation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    lease: str
+    key: str
+    statuses: list[Literal["stated", "blank_in_form", "not_in_lease", "unclear"]] = Field(
+        min_length=1
+    )
+    clauses: list[str]
+    values: list[str] = Field(default_factory=list)
+    split: Literal["dev", "test"]
+
+
+class MustFlag(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    lease: str
+    clause: str
+    why: str
+
+
+class AnalysisDataset(BaseModel):
+    version: str
+    leases: dict[str, LeaseRef]
+    terms: list[TermExpectation]
+    must_flag: list[MustFlag] = Field(default_factory=list)
+
+    def select(self, split: str) -> list[TermExpectation]:
+        return [t for t in self.terms if split == "all" or t.split == split]
+
+
+def load_analysis_dataset(path: Path, lease_sources: list[Path], base_dir: Path) -> AnalysisDataset:
+    """``lease_sources``: other dataset files whose [leases] this one may reference."""
+    raw = tomllib.loads(path.read_text(encoding="utf-8"))
+    leases = load_dataset([*lease_sources, path], base_dir).leases
+    return AnalysisDataset(
+        version=str(raw["version"]),
+        leases=leases,
+        terms=[TermExpectation.model_validate(t) for t in raw.get("terms", [])],
+        must_flag=[MustFlag.model_validate(m) for m in raw.get("must_flag", [])],
+    )

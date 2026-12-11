@@ -1,6 +1,6 @@
 # ADR 0002: PDF validation and text extraction
 
-- **Status:** Accepted
+- **Status:** Accepted; filled form-field values are written into their blanks (ADR 0010)
 - **Date:** 2026-12-08
 
 ## Context

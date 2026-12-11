@@ -1,0 +1,740 @@
+# Lease-analysis evaluation set: the expected key terms of each lease.
+#
+# Per term:
+#   statuses  acceptable statuses (stated | blank_in_form | not_in_lease | unclear)
+#   clauses   clauses that cover it ("preamble" = before clause 1); citing any one is correct.
+#             Empty when the term is absent (no citation required).
+#   values    for filled-in leases: strings the summary must contain (compared case-insensitively,
+#             ignoring commas and a trailing ".00", so "$1,150.00" matches "1150")
+#   split     dev: the fixture leases (the analysis was tuned on them) and filled copies A and B
+#             (looked at while fixing form-value extraction). test: filled copy C, generated after
+#             that fix and not looked at before its one test run.
+#
+# The fixture-lease key was written from the lease texts before the analyser first ran (ADR 0008).
+
+version = "analysis-2026-12-11b"
+
+[leases.filled_a]
+file = "tests/fixtures/leases/generated/hud-92236-filled-a.pdf"
+sha256 = "49474c9d1b2208c7ef46d8bd25907230a57882d34669c95c26e6c681b491598f"
+
+[leases.filled_c]
+file = "tests/fixtures/leases/generated/hud-92236-filled-c.pdf"
+sha256 = "c61026c96b7bb8b1fe3d28447ba91b345026673733fa09b125ba1676a81fc6ea"
+
+[leases.filled_b]
+file = "tests/fixtures/leases/generated/hud-92236-filled-b.pdf"
+sha256 = "2911c0b90934f7e3e31e471b5c07050a79d89f5fa4bda383d8bbee843ba5b2fa"
+
+
+# --- ftc (fixture lease) ---
+[[terms]]
+lease = "ftc"
+key = "parties"
+statuses = ["stated"]
+clauses = ["preamble"]
+values = []
+split = "dev"
+
+[[terms]]
+lease = "ftc"
+key = "property_address"
+statuses = ["stated"]
+clauses = ["preamble"]
+values = []
+split = "dev"
+
+[[terms]]
+lease = "ftc"
+key = "lease_term"
+statuses = ["stated"]
+clauses = ["1"]
+values = []
+split = "dev"
+
+[[terms]]
+lease = "ftc"
+key = "renewal"
+statuses = ["stated"]
+clauses = ["1"]
+values = []
+split = "dev"
+
+[[terms]]
+lease = "ftc"
+key = "rent"
+statuses = ["stated"]
+clauses = ["2", "3", "4", "5"]
+values = []
+split = "dev"
+
+[[terms]]
+lease = "ftc"
+key = "late_fees"
+statuses = ["stated"]
+clauses = ["5", "6"]
+values = []
+split = "dev"
+
+[[terms]]
+lease = "ftc"
+key = "security_deposit"
+statuses = ["stated"]
+clauses = ["7"]
+values = []
+split = "dev"
+
+[[terms]]
+lease = "ftc"
+key = "utilities"
+statuses = ["stated"]
+clauses = ["11"]
+values = []
+split = "dev"
+
+[[terms]]
+lease = "ftc"
+key = "pets"
+statuses = ["stated"]
+clauses = ["13"]
+values = []
+split = "dev"
+
+[[terms]]
+lease = "ftc"
+key = "landlord_entry"
+statuses = ["not_in_lease", "unclear"]
+clauses = []
+values = []
+split = "dev"
+
+[[terms]]
+lease = "ftc"
+key = "maintenance"
+statuses = ["stated", "unclear"]
+clauses = ["12", "8"]
+values = []
+split = "dev"
+
+[[terms]]
+lease = "ftc"
+key = "ending_the_lease"
+statuses = ["stated"]
+clauses = ["1", "9"]
+values = []
+split = "dev"
+
+[[terms]]
+lease = "ftc"
+key = "subletting"
+statuses = ["not_in_lease"]
+clauses = []
+values = []
+split = "dev"
+
+
+# --- hud (fixture lease) ---
+[[terms]]
+lease = "hud"
+key = "parties"
+statuses = ["blank_in_form"]
+clauses = ["1"]
+values = []
+split = "dev"
+
+[[terms]]
+lease = "hud"
+key = "property_address"
+statuses = ["blank_in_form"]
+clauses = ["2"]
+values = []
+split = "dev"
+
+[[terms]]
+lease = "hud"
+key = "lease_term"
+statuses = ["blank_in_form", "stated"]
+clauses = ["3"]
+values = []
+split = "dev"
+
+[[terms]]
+lease = "hud"
+key = "renewal"
+statuses = ["blank_in_form", "stated"]
+clauses = ["4"]
+values = []
+split = "dev"
+
+[[terms]]
+lease = "hud"
+key = "rent"
+statuses = ["blank_in_form"]
+clauses = ["10", "14"]
+values = []
+split = "dev"
+
+[[terms]]
+lease = "hud"
+key = "late_fees"
+statuses = ["stated"]
+clauses = ["13"]
+values = []
+split = "dev"
+
+[[terms]]
+lease = "hud"
+key = "security_deposit"
+statuses = ["blank_in_form", "stated"]
+clauses = ["7"]
+values = []
+split = "dev"
+
+[[terms]]
+lease = "hud"
+key = "utilities"
+statuses = ["blank_in_form", "stated", "unclear"]
+clauses = ["8", "9"]
+values = []
+split = "dev"
+
+[[terms]]
+lease = "hud"
+key = "pets"
+statuses = ["stated"]
+clauses = ["17", "25"]
+values = []
+split = "dev"
+
+[[terms]]
+lease = "hud"
+key = "landlord_entry"
+statuses = ["stated"]
+clauses = ["24"]
+values = []
+split = "dev"
+
+[[terms]]
+lease = "hud"
+key = "maintenance"
+statuses = ["stated"]
+clauses = ["19"]
+values = []
+split = "dev"
+
+[[terms]]
+lease = "hud"
+key = "ending_the_lease"
+statuses = ["stated"]
+clauses = ["31", "32"]
+values = []
+split = "dev"
+
+[[terms]]
+lease = "hud"
+key = "subletting"
+statuses = ["stated"]
+clauses = ["17"]
+values = []
+split = "dev"
+
+
+# --- georgia (fixture lease) ---
+[[terms]]
+lease = "georgia"
+key = "parties"
+statuses = ["blank_in_form"]
+clauses = ["preamble"]
+values = []
+split = "dev"
+
+[[terms]]
+lease = "georgia"
+key = "property_address"
+statuses = ["blank_in_form"]
+clauses = ["1"]
+values = []
+split = "dev"
+
+[[terms]]
+lease = "georgia"
+key = "lease_term"
+statuses = ["blank_in_form", "stated"]
+clauses = ["1"]
+values = []
+split = "dev"
+
+[[terms]]
+lease = "georgia"
+key = "renewal"
+statuses = ["stated"]
+clauses = ["8"]
+values = []
+split = "dev"
+
+[[terms]]
+lease = "georgia"
+key = "rent"
+statuses = ["blank_in_form", "stated"]
+clauses = ["2", "4", "5"]
+values = []
+split = "dev"
+
+[[terms]]
+lease = "georgia"
+key = "late_fees"
+statuses = ["not_in_lease"]
+clauses = []
+values = []
+split = "dev"
+
+[[terms]]
+lease = "georgia"
+key = "security_deposit"
+statuses = ["blank_in_form", "stated"]
+clauses = ["6"]
+values = []
+split = "dev"
+
+[[terms]]
+lease = "georgia"
+key = "utilities"
+statuses = ["blank_in_form", "unclear"]
+clauses = ["3"]
+values = []
+split = "dev"
+
+[[terms]]
+lease = "georgia"
+key = "pets"
+statuses = ["not_in_lease", "unclear"]
+clauses = []
+values = []
+split = "dev"
+
+[[terms]]
+lease = "georgia"
+key = "landlord_entry"
+statuses = ["stated"]
+clauses = ["13"]
+values = []
+split = "dev"
+
+[[terms]]
+lease = "georgia"
+key = "maintenance"
+statuses = ["stated"]
+clauses = ["13", "15", "16"]
+values = []
+split = "dev"
+
+[[terms]]
+lease = "georgia"
+key = "ending_the_lease"
+statuses = ["stated"]
+clauses = ["8"]
+values = []
+split = "dev"
+
+[[terms]]
+lease = "georgia"
+key = "subletting"
+statuses = ["stated"]
+clauses = ["11"]
+values = []
+split = "dev"
+
+
+# --- filled_a (generated, filled in) ---
+[[terms]]
+lease = "filled_a"
+key = "parties"
+statuses = ["stated"]
+clauses = ["preamble"]
+values = ["Example Property Management LLC", "Jordan Rivera"]
+split = "dev"
+
+[[terms]]
+lease = "filled_a"
+key = "property_address"
+statuses = ["stated"]
+clauses = ["1"]
+values = ["1450 Maple Avenue", "Springfield", "Illinois"]
+split = "dev"
+
+[[terms]]
+lease = "filled_a"
+key = "lease_term"
+statuses = ["stated"]
+clauses = ["1"]
+values = ["April", "March"]
+split = "dev"
+
+[[terms]]
+lease = "filled_a"
+key = "renewal"
+statuses = ["stated"]
+clauses = ["8"]
+values = []
+split = "dev"
+
+[[terms]]
+lease = "filled_a"
+key = "rent"
+statuses = ["stated"]
+clauses = ["2", "4", "5"]
+values = ["1,150"]
+split = "dev"
+
+[[terms]]
+lease = "filled_a"
+key = "late_fees"
+statuses = ["not_in_lease"]
+clauses = []
+values = []
+split = "dev"
+
+[[terms]]
+lease = "filled_a"
+key = "security_deposit"
+statuses = ["stated"]
+clauses = ["6"]
+values = ["300"]
+split = "dev"
+
+[[terms]]
+lease = "filled_a"
+key = "utilities"
+statuses = ["stated"]
+clauses = ["3"]
+values = ["water", "electric"]
+split = "dev"
+
+[[terms]]
+lease = "filled_a"
+key = "pets"
+statuses = ["not_in_lease", "unclear"]
+clauses = []
+values = []
+split = "dev"
+
+[[terms]]
+lease = "filled_a"
+key = "landlord_entry"
+statuses = ["stated"]
+clauses = ["13"]
+values = []
+split = "dev"
+
+[[terms]]
+lease = "filled_a"
+key = "maintenance"
+statuses = ["stated"]
+clauses = ["13", "15", "16"]
+values = []
+split = "dev"
+
+[[terms]]
+lease = "filled_a"
+key = "ending_the_lease"
+statuses = ["stated"]
+clauses = ["8"]
+values = []
+split = "dev"
+
+[[terms]]
+lease = "filled_a"
+key = "subletting"
+statuses = ["stated"]
+clauses = ["11"]
+values = []
+split = "dev"
+
+
+# --- filled_b (generated, filled in) ---
+[[terms]]
+lease = "filled_b"
+key = "parties"
+statuses = ["stated"]
+clauses = ["preamble"]
+values = ["Sample Housing Partners Inc", "Alex Morgan"]
+split = "dev"
+
+[[terms]]
+lease = "filled_b"
+key = "property_address"
+statuses = ["stated"]
+clauses = ["1"]
+values = ["22 Harbor Street", "Portland", "Oregon"]
+split = "dev"
+
+[[terms]]
+lease = "filled_b"
+key = "lease_term"
+statuses = ["stated"]
+clauses = ["1"]
+values = ["July", "June"]
+split = "dev"
+
+[[terms]]
+lease = "filled_b"
+key = "renewal"
+statuses = ["stated"]
+clauses = ["8"]
+values = []
+split = "dev"
+
+[[terms]]
+lease = "filled_b"
+key = "rent"
+statuses = ["stated"]
+clauses = ["2", "4", "5"]
+values = ["980"]
+split = "dev"
+
+[[terms]]
+lease = "filled_b"
+key = "late_fees"
+statuses = ["not_in_lease"]
+clauses = []
+values = []
+split = "dev"
+
+[[terms]]
+lease = "filled_b"
+key = "security_deposit"
+statuses = ["stated"]
+clauses = ["6"]
+values = ["340"]
+split = "dev"
+
+[[terms]]
+lease = "filled_b"
+key = "utilities"
+statuses = ["stated"]
+clauses = ["3"]
+values = ["all"]
+split = "dev"
+
+[[terms]]
+lease = "filled_b"
+key = "pets"
+statuses = ["not_in_lease", "unclear"]
+clauses = []
+values = []
+split = "dev"
+
+[[terms]]
+lease = "filled_b"
+key = "landlord_entry"
+statuses = ["stated"]
+clauses = ["13"]
+values = []
+split = "dev"
+
+[[terms]]
+lease = "filled_b"
+key = "maintenance"
+statuses = ["stated"]
+clauses = ["13", "15", "16"]
+values = []
+split = "dev"
+
+[[terms]]
+lease = "filled_b"
+key = "ending_the_lease"
+statuses = ["stated"]
+clauses = ["8"]
+values = []
+split = "dev"
+
+[[terms]]
+lease = "filled_b"
+key = "subletting"
+statuses = ["stated"]
+clauses = ["11"]
+values = []
+split = "dev"
+
+# --- filled_c (generated after the extraction fix; held-out test) ---
+[[terms]]
+lease = "filled_c"
+key = "parties"
+statuses = ["stated"]
+clauses = ["preamble"]
+values = ["Demo Realty Group LP", "Casey Lin"]
+split = "test"
+
+[[terms]]
+lease = "filled_c"
+key = "property_address"
+statuses = ["stated"]
+clauses = ["1"]
+values = ["780 Pine Road", "Columbus", "Ohio"]
+split = "test"
+
+[[terms]]
+lease = "filled_c"
+key = "lease_term"
+statuses = ["stated"]
+clauses = ["1"]
+values = ["September", "August"]
+split = "test"
+
+[[terms]]
+lease = "filled_c"
+key = "renewal"
+statuses = ["stated"]
+clauses = ["8"]
+values = []
+split = "test"
+
+[[terms]]
+lease = "filled_c"
+key = "rent"
+statuses = ["stated"]
+clauses = ["2", "4", "5"]
+values = ["1,240"]
+split = "test"
+
+[[terms]]
+lease = "filled_c"
+key = "late_fees"
+statuses = ["not_in_lease"]
+clauses = []
+values = []
+split = "test"
+
+[[terms]]
+lease = "filled_c"
+key = "security_deposit"
+statuses = ["stated"]
+clauses = ["6"]
+values = ["330"]
+split = "test"
+
+[[terms]]
+lease = "filled_c"
+key = "utilities"
+statuses = ["stated"]
+clauses = ["3"]
+values = ["water", "electric"]
+split = "test"
+
+[[terms]]
+lease = "filled_c"
+key = "pets"
+statuses = ["not_in_lease", "unclear"]
+clauses = []
+values = []
+split = "test"
+
+[[terms]]
+lease = "filled_c"
+key = "landlord_entry"
+statuses = ["stated"]
+clauses = ["13"]
+values = []
+split = "test"
+
+[[terms]]
+lease = "filled_c"
+key = "maintenance"
+statuses = ["stated"]
+clauses = ["13", "15", "16"]
+values = []
+split = "test"
+
+[[terms]]
+lease = "filled_c"
+key = "ending_the_lease"
+statuses = ["stated"]
+clauses = ["8"]
+values = []
+split = "test"
+
+[[terms]]
+lease = "filled_c"
+key = "subletting"
+statuses = ["stated"]
+clauses = ["11"]
+values = []
+split = "test"
+
+
+# --- filled_b (generated, filled in) ---
+
+# --- Must-flag clauses ---------------------------------------------------------------------------
+# Clauses a careful reader would point out to a renter (reviewed by the project owner, 2026-12-11).
+# Flag recall = share of these that at least one flag cites. Subjective by nature: edit with care
+# and bump the version.
+
+[[must_flag]]
+lease = "ftc"
+clause = "5"
+why = "$25 late fee plus $5 for every further day, no excuses accepted"
+
+[[must_flag]]
+lease = "ftc"
+clause = "8"
+why = "$200 minimum cleaning fee"
+
+[[must_flag]]
+lease = "ftc"
+clause = "6"
+why = "one bounced check forces all future payments to cash or money order"
+
+[[must_flag]]
+lease = "hud"
+clause = "21"
+why = "rent owed even if the unit is uninhabitable, for damage the household caused"
+
+[[must_flag]]
+lease = "hud"
+clause = "38"
+why = "lease terminates automatically, expressly pre-empting state law"
+
+[[must_flag]]
+lease = "hud"
+clause = "26"
+why = "missing recertification allows full contract rent and skipping the 30-day notice"
+
+[[must_flag]]
+lease = "georgia"
+clause = "13"
+why = "tenant holds the landlord harmless from all fines and costs of code violations"
+
+[[must_flag]]
+lease = "georgia"
+clause = "20"
+why = "landlord may cancel the lease if the tenant won't sign mortgage subordination papers"
+
+[[must_flag]]
+lease = "filled_a"
+clause = "13"
+why = "tenant holds the landlord harmless from all fines and costs of code violations"
+
+[[must_flag]]
+lease = "filled_a"
+clause = "20"
+why = "landlord may cancel the lease if the tenant won't sign mortgage subordination papers"
+
+[[must_flag]]
+lease = "filled_b"
+clause = "13"
+why = "tenant holds the landlord harmless from all fines and costs of code violations"
+
+[[must_flag]]
+lease = "filled_b"
+clause = "20"
+why = "landlord may cancel the lease if the tenant won't sign mortgage subordination papers"
+
+[[must_flag]]
+lease = "filled_c"
+clause = "13"
+why = "tenant holds the landlord harmless from all fines and costs of code violations"
+
+[[must_flag]]
+lease = "filled_c"
+clause = "20"
+why = "landlord may cancel the lease if the tenant won't sign mortgage subordination papers"

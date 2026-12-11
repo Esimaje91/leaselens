@@ -8,6 +8,7 @@ re-run.
 
 import hashlib
 import logging
+import re
 import subprocess
 import time
 import uuid
@@ -20,12 +21,15 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from leaselens.analysis.analyser import LeaseAnalyser
+from leaselens.analysis.prompts import ANALYSIS_PROMPT_VERSION
 from leaselens.core.config import Settings
 from leaselens.db.models import Chunk
+from leaselens.db.repositories import DocumentRepository
 from leaselens.db.session import create_db_engine, create_session_factory
 from leaselens.evals import metrics
 from leaselens.evals.cache import CachingChatModel
-from leaselens.evals.dataset import PREAMBLE, Dataset, Question
+from leaselens.evals.dataset import PREAMBLE, AnalysisDataset, Dataset, Question
 from leaselens.evals.stats import bootstrap, mean
 from leaselens.ingestion.validation import UploadLimits
 from leaselens.llm.ollama_model import OllamaChatModel
@@ -58,7 +62,7 @@ class Context:
     documents: dict[str, uuid.UUID]  # lease key -> document id
 
 
-def open_context(settings: Settings, dataset: Dataset) -> Context:
+def open_context(settings: Settings, dataset: Dataset | AnalysisDataset) -> Context:
     """Connect to the configured database and make sure every dataset lease is stored and
     embedded (ingestion is idempotent, so existing documents are reused)."""
     session = create_session_factory(create_db_engine(settings.database_url.get_secret_value()))()
@@ -75,7 +79,9 @@ def open_context(settings: Settings, dataset: Dataset) -> Context:
     return Context(settings, session, embedder, documents)
 
 
-def metadata(suite: str, split: str, dataset: Dataset, config: dict[str, Any]) -> dict[str, Any]:
+def metadata(
+    suite: str, split: str, dataset: Dataset | AnalysisDataset, config: dict[str, Any]
+) -> dict[str, Any]:
     return {
         "suite": suite,
         "split": split,
@@ -329,3 +335,149 @@ def dataset_hash(paths: list[Path]) -> str:
     for path in paths:
         digest.update(path.read_bytes())
     return digest.hexdigest()[:12]
+
+
+# --- Lease analysis ----------------------------------------------------------------------------
+
+
+def normalise_value(text: str) -> str:
+    """For value matching: lower-case, no commas, no trailing ".00", single spaces."""
+    text = re.sub(r"(\d)\.00\b", r"\1", text.lower().replace(",", ""))
+    return " ".join(text.split())
+
+
+def run_analysis(
+    ctx: Context,
+    dataset: AnalysisDataset,
+    split: str,
+    *,
+    model: str,
+    cache_dir: Path,
+    progress: Callable[[str], None] | None = None,
+) -> dict[str, Any]:
+    chat = CachingChatModel(
+        OllamaChatModel(
+            model,
+            host=ctx.settings.ollama_host,
+            num_ctx=ctx.settings.llm_num_ctx,
+            timeout_seconds=ctx.settings.llm_timeout_seconds,
+        ),
+        cache_dir,
+        options={"think": False, "num_ctx": ctx.settings.llm_num_ctx},
+    )
+    analyser = LeaseAnalyser(SearchService(ctx.session, embedder=ctx.embedder), chat)
+    repository = DocumentRepository(ctx.session)
+    terms = dataset.select(split)
+    leases = list(dict.fromkeys(t.lease for t in terms))
+    records: list[dict[str, Any]] = []
+    flags: list[dict[str, Any]] = []
+    for lease in leases:
+        if progress:
+            progress(lease)
+        document_id = ctx.documents[lease]
+        document = repository.get(document_id, with_pages=True)
+        assert document is not None  # ingested by open_context
+        result = analyser.analyse(
+            document_id,
+            repository.list_chunks(document_id),
+            {p.page_number: p.text for p in document.pages},
+        )
+        produced = {t.key: t for t in result.key_terms}
+        for expected in (t for t in terms if t.lease == lease):
+            term = produced[expected.key]
+            cited = sorted({c.section_number or PREAMBLE for c in term.citations})
+            records.append(
+                {
+                    "id": f"{lease}:{expected.key}",
+                    "lease": lease,
+                    "key": expected.key,
+                    "expected_statuses": expected.statuses,
+                    "expected_clauses": expected.clauses,
+                    "expected_values": expected.values,
+                    "status": term.status.value,
+                    "summary": term.summary,
+                    "cited": cited,
+                    "citations": [
+                        {
+                            "id": c.sentence_id,
+                            "clause": c.section_number or PREAMBLE,
+                            "text": c.text,
+                        }
+                        for c in term.citations
+                    ],
+                    "notices": term.notices,
+                }
+            )
+        for flag in result.flags:
+            flags.append(
+                {
+                    "lease": lease,
+                    "category": flag.category.value,
+                    "reason": flag.reason,
+                    "question_to_ask": flag.question_to_ask,
+                    "citations": [
+                        {
+                            "id": c.sentence_id,
+                            "clause": c.section_number or PREAMBLE,
+                            "text": c.text,
+                        }
+                        for c in flag.citations
+                    ],
+                }
+            )
+    must = [m for m in dataset.must_flag if m.lease in leases]
+    flagged = {(f["lease"], c["clause"]) for f in flags for c in f["citations"]}
+    must_records: list[dict[str, Any]] = [
+        {
+            "lease": m.lease,
+            "clause": m.clause,
+            "why": m.why,
+            "found": (m.lease, m.clause) in flagged,
+        }
+        for m in must
+    ]
+    summary = analysis_summary(records, flags)
+    summary["must_flag_recall"] = _est(bootstrap([float(m["found"]) for m in must_records]))
+    return {
+        "records": records,
+        "flags": flags,
+        "must_flag": must_records,
+        "summary": summary,
+        "cache": {"hits": chat.hits, "misses": chat.misses},
+        "prompt_version": ANALYSIS_PROMPT_VERSION,
+    }
+
+
+def analysis_scores(record: dict[str, Any]) -> dict[str, float]:
+    status_ok = record["status"] in record["expected_statuses"]
+    cited_ok = not record["expected_clauses"] or bool(
+        set(record["cited"]) & set(record["expected_clauses"])
+    )
+    scores = {
+        "term_correct": float(status_ok and cited_ok),
+        "invented_figures": float(any("figures not found" in n for n in record["notices"])),
+    }
+    if record["expected_values"]:
+        summary = normalise_value(record["summary"])
+        scores["values_correct"] = float(
+            all(normalise_value(v) in summary for v in record["expected_values"])
+        )
+    return scores
+
+
+def analysis_summary(records: list[dict[str, Any]], flags: list[dict[str, Any]]) -> dict[str, Any]:
+    scores = [analysis_scores(r) for r in records]
+    summary: dict[str, Any] = {
+        "term_correct": _est(bootstrap([s["term_correct"] for s in scores])),
+        "values_correct": _est(
+            bootstrap([s["values_correct"] for s in scores if "values_correct" in s])
+        ),
+        "invented_figures": int(sum(s["invented_figures"] for s in scores)),
+        "flags_per_lease": dict(Counter(f["lease"] for f in flags)),
+    }
+    for lease in dict.fromkeys(r["lease"] for r in records):
+        subset = [
+            s["term_correct"] for s, r in zip(scores, records, strict=True) if r["lease"] == lease
+        ]
+        summary[f"term_correct[{lease}]"] = f"{int(sum(subset))}/{len(subset)}"
+    return summary
