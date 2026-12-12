@@ -152,12 +152,16 @@ describe('LeasePage', () => {
       exact: true,
     }))
 
+    vi.spyOn(api, 'getAnalysis').mockRejectedValue(
+      new (await import('../api/client')).ApiError(404, 'analysis_not_found', 'Not analysed.'),
+    )
     renderAt('/leases/doc-1')
 
     expect(await screen.findByTestId('pdf')).toHaveAttribute(
       'data-url',
       '/api/v1/documents/doc-1/file',
     )
+    await userEvent.click(screen.getByRole('tab', { name: 'Clauses' }))
     await userEvent.click(
       screen.getByRole('button', { name: 'Clause 7, Security Deposit, pages 1 to 2' }),
     )

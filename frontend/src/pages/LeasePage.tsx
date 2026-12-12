@@ -1,11 +1,21 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Link, useParams } from 'react-router'
 
 import { ApiError, api, type Chunk, type DocumentDetail } from '../api/client'
+import { AskPanel } from '../components/AskPanel'
 import { ErrorMessage } from '../components/Layout'
 import { PdfViewer, type PageHighlight } from '../components/PdfViewer'
+import { SummaryPanel } from '../components/SummaryPanel'
 import type { TextSpan } from '../lib/citations'
 import { highlightSpan } from '../lib/highlight'
+import { useTitle } from '../lib/useTitle'
+
+const TABS = [
+  { id: 'summary', label: 'Summary' },
+  { id: 'ask', label: 'Ask' },
+  { id: 'clauses', label: 'Clauses' },
+] as const
+type TabId = (typeof TABS)[number]['id']
 
 export function LeasePage() {
   const { id = '' } = useParams()
@@ -13,6 +23,8 @@ export function LeasePage() {
   const [chunks, setChunks] = useState<Chunk[]>([])
   const [highlights, setHighlights] = useState<PageHighlight[]>([])
   const [error, setError] = useState<string | null>(null)
+  const [tab, setTab] = useState<TabId>('summary')
+  useTitle(document?.filename ?? null)
 
   useEffect(() => {
     Promise.all([api.getDocument(id), api.listChunks(id)]).then(
@@ -33,7 +45,7 @@ export function LeasePage() {
     try {
       setHighlights(await highlightSpan(id, span, pageLengths))
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not highlight that passage.')
+      setError(e instanceof ApiError ? e.message : 'Could not show that passage in the lease.')
     }
   }
 
@@ -41,34 +53,90 @@ export function LeasePage() {
     return (
       <div className="mx-auto max-w-2xl space-y-4 p-6">
         <ErrorMessage message={error} />
-        <Link to="/" className="text-blue-700 hover:underline">
+        <Link to="/" className="text-accent underline">
           Back to your leases
         </Link>
       </div>
     )
   }
   if (!document) {
-    return <p className="p-6 text-slate-500">Loading…</p>
+    return <p className="p-6 text-muted">Loading…</p>
   }
   return (
     <div className="grid h-full grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-      <section className="min-h-0 border-r border-slate-200" aria-label="Lease PDF">
+      <section className="min-h-0" aria-label="Lease PDF">
         <PdfViewer url={api.fileUrl(id)} highlights={highlights} />
       </section>
-      <aside className="flex min-h-0 flex-col overflow-y-auto bg-white">
-        <div className="border-b border-slate-200 px-4 py-3">
-          <h1 className="truncate font-semibold" title={document.filename}>
+      <aside className="flex min-h-0 flex-col bg-bg shadow-[-1px_0_0_var(--color-line)]">
+        <div className="px-5 pt-4">
+          <Link to="/" className="text-sm text-muted hover:text-accent">
+            ← Your leases
+          </Link>
+          <h1 className="mt-1 truncate text-xl font-bold" title={document.filename}>
             {document.filename}
           </h1>
-          <p className="text-xs text-slate-500">{document.page_count} pages</p>
+          <p className="text-sm text-muted">{document.page_count} pages</p>
         </div>
+        <Tabs current={tab} onChange={setTab} />
         {error && (
-          <div className="p-3">
+          <div className="px-5 pt-3">
             <ErrorMessage message={error} onDismiss={() => setError(null)} />
           </div>
         )}
-        <ClauseOutline chunks={chunks} onSelect={(c) => void show(c)} />
+        <div
+          role="tabpanel"
+          id={`panel-${tab}`}
+          aria-labelledby={`tab-${tab}`}
+          className="min-h-0 flex-1 overflow-y-auto bg-surface"
+        >
+          {tab === 'summary' && <SummaryPanel documentId={id} onShow={(s) => void show(s)} />}
+          {tab === 'ask' && <AskPanel documentId={id} onShow={(s) => void show(s)} />}
+          {tab === 'clauses' && <ClauseOutline chunks={chunks} onSelect={(c) => void show(c)} />}
+        </div>
       </aside>
+    </div>
+  )
+}
+
+/** A tab list with arrow-key navigation, per the WAI-ARIA tabs pattern. */
+function Tabs({ current, onChange }: { current: TabId; onChange: (id: TabId) => void }) {
+  const refs = useRef<Record<string, HTMLButtonElement | null>>({})
+  function onKey(e: KeyboardEvent) {
+    const index = TABS.findIndex((t) => t.id === current)
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+    if (!step) return
+    const next = TABS[(index + step + TABS.length) % TABS.length]
+    if (next) {
+      onChange(next.id)
+      refs.current[next.id]?.focus()
+    }
+  }
+  return (
+    <div role="tablist" aria-label="Lease tools" className="mt-3 flex gap-1 px-4" onKeyDown={onKey}>
+      {TABS.map((t) => {
+        const selected = t.id === current
+        return (
+          <button
+            key={t.id}
+            ref={(el) => {
+              refs.current[t.id] = el
+            }}
+            role="tab"
+            id={`tab-${t.id}`}
+            aria-selected={selected}
+            aria-controls={`panel-${t.id}`}
+            tabIndex={selected ? 0 : -1}
+            onClick={() => onChange(t.id)}
+            className={`min-h-11 rounded-t-[var(--radius-sm)] px-4 font-bold transition-colors duration-150 ${
+              selected
+                ? 'bg-surface text-ink shadow-[inset_0_-3px_0_var(--color-accent)]'
+                : 'text-muted hover:text-ink'
+            }`}
+          >
+            {t.label}
+          </button>
+        )
+      })}
     </div>
   )
 }
@@ -82,32 +150,25 @@ export function ClauseOutline({
   onSelect: (chunk: Chunk) => void
 }) {
   return (
-    <nav aria-label="Clauses" className="p-2">
-      <h2 className="px-2 py-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
-        Clauses
-      </h2>
-      <ul>
+    <nav aria-label="Clauses" className="px-3 py-3">
+      <ul className="space-y-0.5">
         {chunks.map((c) => (
           <li key={c.index}>
             <button
               type="button"
               onClick={() => onSelect(c)}
               aria-label={clauseLabel(c)}
-              className="w-full rounded px-2 py-1.5 text-left text-sm hover:bg-slate-100"
+              className="min-h-11 w-full rounded-[var(--radius-sm)] px-3 py-2 text-left transition-colors duration-150 hover:bg-bg"
             >
-              <span className="font-medium">
+              <span className="font-bold">
                 {c.kind === 'preamble' ? 'Opening text' : `Clause ${c.section_number ?? ''}`}
               </span>
-              {c.section_title && <span className="text-slate-600"> · {c.section_title}</span>}
-              {c.part_count > 1 && (
-                <span className="text-slate-400">
-                  {' '}
-                  (part {c.part} of {c.part_count})
-                </span>
-              )}
-              <span className="block text-xs text-slate-400">
-                page {c.page_start}
-                {c.page_end !== c.page_start && `–${c.page_end}`}
+              {c.section_title && <span className="font-lease"> {c.section_title}</span>}
+              <span className="block text-sm text-muted">
+                {c.page_start === c.page_end
+                  ? `Page ${c.page_start}`
+                  : `Pages ${c.page_start} to ${c.page_end}`}
+                {c.part_count > 1 && `, part ${c.part} of ${c.part_count}`}
               </span>
             </button>
           </li>

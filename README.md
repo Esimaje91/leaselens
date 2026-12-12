@@ -26,7 +26,7 @@ answer grounded in cited evidence.
 | 3 | Retrieval and RAG | ✅ |
 | 4 | LLM lease analysis and Q&A | ✅ |
 | 5 | Evaluation framework | ✅ |
-| 6 | React frontend | ⏳ (6A done) |
+| 6 | React frontend | ✅ |
 | 7 | Deployment and observability | |
 
 ## Tech stack

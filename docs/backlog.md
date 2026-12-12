@@ -38,3 +38,5 @@ something is postponed. Each item links to where it was decided.
 | 18 | Docker image size with the ONNX runtime and models; models must be bundled or pre-downloaded | ADR 0006, Phase 7 |
 | 19 | Only English (stemming, embedding model, prompts) | ADRs 0005, 0006 |
 | 20 | Highlight rectangles assume an unrotated page whose crop box starts at (0, 0); rotated or offset pages would misalign | ADR 0011 |
+| 21 | Phone layout: the lease page is desktop-first (PDF and panel side by side) | ADR 0011 |
+| 22 | Question history is not saved between visits | ADR 0011 |

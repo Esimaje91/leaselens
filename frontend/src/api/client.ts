@@ -11,6 +11,12 @@ export type DocumentList = Schemas['DocumentList']
 export type ChunkList = Schemas['ChunkList']
 export type Chunk = Schemas['ChunkResponse']
 export type HighlightResponse = Schemas['HighlightResponse']
+export type Analysis = Schemas['AnalysisResponse']
+export type KeyTerm = Schemas['KeyTerm']
+export type CitedSentence = Schemas['CitedSentence']
+export type Answer = Schemas['QuestionResponse']
+export type Statement = Schemas['StatementResponse']
+export type Citation = Schemas['CitationResponse']
 
 const BASE = '/api/v1'
 
@@ -75,6 +81,20 @@ export const api = {
     request<HighlightResponse>(
       `/documents/${id}/pages/${page}/highlight?start=${start}&end=${end}`,
     ),
+
+  getAnalysis: (id: string) => request<Analysis>(`/documents/${id}/analysis`),
+
+  startAnalysis: (id: string, refresh = false) =>
+    request<Analysis>(`/documents/${id}/analysis${refresh ? '?refresh=true' : ''}`, {
+      method: 'POST',
+    }),
+
+  ask: (id: string, question: string) =>
+    request<Answer>(`/documents/${id}/questions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question }),
+    }),
 
   fileUrl: (id: string) => `${BASE}/documents/${id}/file`,
 }

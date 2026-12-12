@@ -4,17 +4,17 @@ import { Link } from 'react-router'
 /** The frame of every page: header, content, and the always-visible disclaimer. */
 export function Layout({ children }: { children: ReactNode }) {
   return (
-    <div className="flex h-screen flex-col bg-slate-50 text-slate-900">
-      <header className="flex items-center gap-4 border-b border-slate-200 bg-white px-6 py-3">
-        <Link to="/" className="text-lg font-semibold tracking-tight">
+    <div className="flex h-screen flex-col bg-bg text-ink">
+      <header className="flex items-baseline gap-4 bg-surface px-6 py-3 shadow-[0_1px_0_var(--color-line)]">
+        <Link to="/" className="font-lease text-2xl font-semibold tracking-tight hover:text-accent">
           LeaseLens
         </Link>
-        <span className="text-sm text-slate-500">Understand your residential lease</span>
+        <span className="text-sm text-muted">Read your lease with someone beside you</span>
       </header>
-      <main className="min-h-0 flex-1">{children}</main>
+      <main className="min-h-0 flex-1 overflow-y-auto">{children}</main>
       <footer
         role="note"
-        className="border-t border-slate-200 bg-white px-6 py-2 text-xs text-slate-600"
+        className="bg-surface px-6 py-2 text-sm text-muted shadow-[0_-1px_0_var(--color-line)]"
       >
         LeaseLens explains what your lease says. It is not legal advice; whether a term is allowed
         depends on the law where you live. For advice, contact a lawyer or a tenant-rights
@@ -29,11 +29,16 @@ export function ErrorMessage({ message, onDismiss }: { message: string; onDismis
   return (
     <div
       role="alert"
-      className="flex items-start gap-3 rounded border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+      className="flex items-start gap-3 rounded-[var(--radius-sm)] bg-danger-soft px-4 py-3 text-danger"
     >
       <span className="flex-1">{message}</span>
       {onDismiss && (
-        <button type="button" onClick={onDismiss} className="font-medium" aria-label="Dismiss">
+        <button
+          type="button"
+          onClick={onDismiss}
+          className="-m-2 min-h-11 min-w-11 font-bold"
+          aria-label="Dismiss"
+        >
           ✕
         </button>
       )}

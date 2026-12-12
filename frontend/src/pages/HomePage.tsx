@@ -3,10 +3,12 @@ import { Link } from 'react-router'
 
 import { ApiError, api, type DocumentSummary } from '../api/client'
 import { ErrorMessage } from '../components/Layout'
+import { useTitle } from '../lib/useTitle'
 
 const MAX_MB = 20
 
 export function HomePage() {
+  useTitle('Your leases')
   const [documents, setDocuments] = useState<DocumentSummary[] | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -24,13 +26,11 @@ export function HomePage() {
       <UploadBox onUploaded={load} onError={setError} />
       {error && <ErrorMessage message={error} onDismiss={() => setError(null)} />}
       <section>
-        <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">
-          Your leases
-        </h2>
+        <h2 className="mb-3 text-xl font-bold">Your leases</h2>
         {documents === null ? (
-          <p className="text-slate-500">Loading…</p>
+          <p className="text-muted">Loading…</p>
         ) : documents.length === 0 ? (
-          <p className="text-slate-500">No leases yet. Upload a PDF to get started.</p>
+          <p className="text-muted">No leases yet. Add one above to get started.</p>
         ) : (
           <DocumentTable documents={documents} onDeleted={load} onError={setError} />
         )}
@@ -71,8 +71,8 @@ export function UploadBox({ onUploaded, onError }: UploadProps) {
 
   return (
     <div
-      className={`rounded-lg border-2 border-dashed p-8 text-center transition ${
-        dragging ? 'border-blue-500 bg-blue-50' : 'border-slate-300 bg-white'
+      className={`rounded-[var(--radius-md)] border-2 border-dashed p-8 text-center transition-colors duration-200 ${
+        dragging ? 'border-accent bg-accent-soft' : 'border-field bg-surface'
       }`}
       onDragOver={(e) => {
         e.preventDefault()
@@ -86,14 +86,14 @@ export function UploadBox({ onUploaded, onError }: UploadProps) {
         if (file) void upload(file)
       }}
     >
-      <p className="mb-3 text-slate-700">
-        {busy ? 'Uploading and reading your lease…' : 'Drag a lease PDF here, or'}
+      <p className="mb-4 font-lease text-xl">
+        {busy ? 'Reading your lease…' : 'Drop your lease here, or'}
       </p>
       <button
         type="button"
         disabled={busy}
         onClick={() => input.current?.click()}
-        className="rounded bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+        className="min-h-11 rounded-[var(--radius-sm)] bg-accent px-5 font-bold text-white transition-colors duration-150 hover:bg-accent-strong disabled:opacity-50"
       >
         Choose a PDF
       </button>
@@ -109,8 +109,8 @@ export function UploadBox({ onUploaded, onError }: UploadProps) {
           e.target.value = ''
         }}
       />
-      <p className="mt-3 text-xs text-slate-500">
-        PDF up to {MAX_MB} MB. Everything is processed on this computer.
+      <p className="mt-4 text-sm text-muted">
+        A PDF up to {MAX_MB} MB. It stays on this computer: nothing is sent to an online service.
       </p>
     </div>
   )
@@ -134,23 +134,30 @@ export function DocumentTable({ documents, onDeleted, onError }: TableProps) {
   }
 
   return (
-    <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
+    <ul className="space-y-2">
       {documents.map((d) => (
-        <li key={d.id} className="flex items-center gap-4 px-4 py-3">
+        <li
+          key={d.id}
+          className="flex items-center gap-4 rounded-[var(--radius-md)] bg-surface px-4 py-3 shadow-[0_0_0_1px_var(--color-line)]"
+        >
           <div className="min-w-0 flex-1">
-            <Link to={`/leases/${d.id}`} className="font-medium text-blue-700 hover:underline">
+            <Link
+              to={`/leases/${d.id}`}
+              className="font-bold underline-offset-4 hover:text-accent hover:underline"
+            >
               {d.filename}
             </Link>
-            <p className="text-xs text-slate-500">
-              {d.page_count} {d.page_count === 1 ? 'page' : 'pages'} · uploaded{' '}
+            <p className="text-sm text-muted">
+              {d.page_count} {d.page_count === 1 ? 'page' : 'pages'}, added{' '}
               {new Date(d.created_at).toLocaleDateString()}
-              {d.warnings.length > 0 && ` · ${d.warnings.length} warning(s)`}
+              {d.warnings.length > 0 &&
+                `. ${d.warnings.length === 1 ? 'One warning' : `${d.warnings.length} warnings`} when reading it`}
             </p>
           </div>
           <button
             type="button"
             onClick={() => void remove(d)}
-            className="text-sm text-slate-500 hover:text-red-700"
+            className="min-h-11 px-2 text-sm text-muted transition-colors duration-150 hover:text-danger"
           >
             Delete
           </button>

@@ -1,1 +1,82 @@
+/*
+ * Design tokens. Two voices, two typefaces: what the LEASE says is set in Source Serif 4 (made for
+ * reading documents); what LEASELENS says is set in Atkinson Hyperlegible (designed by the Braille
+ * Institute for legibility). Colours are named by job; every text pair was checked against WCAG 2.2
+ * AA (ratios in docs/adr/0011-frontend.md).
+ */
+@import '@fontsource/atkinson-hyperlegible/400.css';
+@import '@fontsource/atkinson-hyperlegible/700.css';
+@import '@fontsource-variable/source-serif-4/index.css';
 @import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Atkinson Hyperlegible', ui-sans-serif, system-ui, sans-serif;
+  --font-lease: 'Source Serif 4 Variable', Georgia, serif;
+
+  --color-bg: #f4f7f9;
+  --color-surface: #ffffff;
+  --color-ink: #15232e; /* 14.9:1 on bg */
+  --color-muted: #4b5b69; /* 6.5:1 on bg */
+  --color-line: #d3dce3; /* decorative separation only */
+  --color-field: #738696; /* control borders: 3.8:1 on surface */
+  --color-accent: #0f5f73; /* the one primary action; white on it 7.2:1 */
+  --color-accent-strong: #0b4b5b;
+  --color-accent-soft: #e3f0f3;
+  --color-danger: #a4262c;
+  --color-danger-soft: #fbecec;
+  --color-stated: #1c6b47;
+  --color-stated-soft: #e6f2eb;
+  --color-blank: #1f4e8c;
+  --color-blank-soft: #e7eef8;
+  --color-unclear: #5b3e99;
+  --color-unclear-soft: #efeaf8;
+  --color-absent-soft: #edf1f4;
+  --color-mark: rgb(27 127 166 / 0.22); /* lease highlight fill; ring #1b7fa6 is 4.5:1 */
+  --color-mark-ring: #1b7fa6;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    color: var(--color-ink);
+    background: var(--color-bg);
+    font-size: 100%;
+  }
+  body {
+    font-size: 1.0625rem; /* 17px */
+    line-height: 1.5;
+  }
+  h1,
+  h2,
+  h3 {
+    line-height: 1.15;
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  ::selection {
+    background: var(--color-accent-soft);
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  button,
+  a,
+  summary {
+    cursor: pointer;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}

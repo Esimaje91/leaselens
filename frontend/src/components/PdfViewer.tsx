@@ -45,20 +45,20 @@ export function PdfViewer({ url, highlights }: Props) {
   }, [url])
 
   if (error) {
-    return <p className="p-6 text-red-700">{error}</p>
+    return <p className="p-6 text-danger">{error}</p>
   }
   if (!pdf) {
-    return <p className="p-6 text-slate-500">Loading PDF…</p>
+    return <p className="p-6 text-muted">Loading the PDF…</p>
   }
   const zoomIndex = ZOOM_STEPS.indexOf(zoom)
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center gap-2 border-b border-slate-200 bg-white px-3 py-2 text-sm">
-        <span className="text-slate-600">{pdf.numPages} pages</span>
+      <div className="flex items-center gap-2 bg-surface px-3 py-1 text-sm shadow-[0_1px_0_var(--color-line)]">
+        <span className="text-muted">{pdf.numPages} pages</span>
         <span className="flex-1" />
         <button
           type="button"
-          className="rounded border border-slate-300 px-2 disabled:opacity-40"
+          className="min-h-11 min-w-11 rounded-[var(--radius-sm)] text-lg hover:bg-bg disabled:opacity-40"
           onClick={() => setZoom(ZOOM_STEPS[zoomIndex - 1] ?? zoom)}
           disabled={zoomIndex <= 0}
           aria-label="Zoom out"
@@ -68,7 +68,7 @@ export function PdfViewer({ url, highlights }: Props) {
         <span className="w-12 text-center tabular-nums">{Math.round(zoom * 100)}%</span>
         <button
           type="button"
-          className="rounded border border-slate-300 px-2 disabled:opacity-40"
+          className="min-h-11 min-w-11 rounded-[var(--radius-sm)] text-lg hover:bg-bg disabled:opacity-40"
           onClick={() => setZoom(ZOOM_STEPS[zoomIndex + 1] ?? zoom)}
           disabled={zoomIndex >= ZOOM_STEPS.length - 1}
           aria-label="Zoom in"
@@ -76,7 +76,7 @@ export function PdfViewer({ url, highlights }: Props) {
           +
         </button>
       </div>
-      <div className="flex-1 overflow-auto bg-slate-100 p-4">
+      <div className="flex-1 overflow-auto bg-[#e3e9ee] p-4">
         {Array.from({ length: pdf.numPages }, (_, i) => (
           <PdfPage
             key={i + 1}
@@ -153,7 +153,7 @@ function PdfPage({ pdf, pageNumber, scale, highlights, scrollIntoView }: PagePro
           <div
             key={i}
             ref={i === 0 ? firstMark : undefined}
-            className="pointer-events-none absolute rounded-sm bg-amber-300/40 ring-1 ring-amber-500/60"
+            className="pointer-events-none absolute rounded-[2px] bg-mark ring-1 ring-mark-ring"
             style={box}
             data-testid="highlight"
           />
