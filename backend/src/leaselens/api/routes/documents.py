@@ -35,6 +35,8 @@ from leaselens.schemas.documents import (
     EmbeddingReportResponse,
     ExtractionResponse,
     ExtractionWarningResponse,
+    HighlightRect,
+    HighlightResponse,
     PageResponse,
 )
 from leaselens.schemas.errors import ErrorResponse
@@ -253,6 +255,51 @@ def start_analysis(
 )
 def get_analysis(document_id: uuid.UUID, service: AnalysisServiceDep) -> AnalysisResponse:
     return _to_analysis_response(service.get(document_id))
+
+
+@router.get(
+    "/{document_id}/file",
+    response_class=Response,
+    responses={200: {"content": {"application/pdf": {}}}, **_NOT_FOUND},
+    summary="Download the original PDF",
+)
+def get_document_file(document_id: uuid.UUID, service: DocumentServiceDep) -> Response:
+    document, data = service.read_file(document_id)
+    name = safe_display_name(document.filename).replace('"', "")
+    return Response(
+        content=data,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="{name}"'},
+    )
+
+
+@router.get(
+    "/{document_id}/pages/{page_number}/highlight",
+    response_model=HighlightResponse,
+    responses={
+        **_NOT_FOUND,
+        409: {"model": ErrorResponse, "description": "Stored text no longer matches the PDF."},
+    },
+    summary="Rectangles on a page covering a range of its text (for highlighting citations)",
+)
+def highlight(
+    document_id: uuid.UUID,
+    page_number: int,
+    service: DocumentServiceDep,
+    settings: SettingsDep,
+    start: Annotated[int, Query(ge=0)],
+    end: Annotated[int, Query(gt=0)],
+) -> HighlightResponse:
+    """``start``/``end`` are the character offsets a citation carries (page_start/start_offset,
+    page_end/end_offset); a citation spanning two pages is highlighted with one call per page."""
+    result = service.highlight(document_id, page_number, start, end, _limits(settings))
+    return HighlightResponse(
+        page=result.page,
+        width=result.width,
+        height=result.height,
+        rects=[HighlightRect(x0=r.x0, y0=r.y0, x1=r.x1, y1=r.y1) for r in result.rects],
+        exact=result.exact,
+    )
 
 
 @router.delete(

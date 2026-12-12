@@ -96,3 +96,20 @@ class EmbeddingReportResponse(BaseModel):
     embedded_chunks: int
     total_chunks: int
     status: EmbeddingStatus
+
+
+class HighlightRect(BaseModel):
+    x0: float
+    y0: float
+    x1: float
+    y1: float
+
+
+class HighlightResponse(BaseModel):
+    page: int
+    width: float = Field(
+        description="Page width in PDF points; scale rects by rendered width / this."
+    )
+    height: float
+    rects: list[HighlightRect] = Field(description="One rectangle per line the range touches.")
+    exact: bool = Field(description="False if any rectangle is an estimate.")

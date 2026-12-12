@@ -27,6 +27,7 @@ class TextLine:
     x0: float  # left edge, in PDF points
     y0: float  # top edge (PDF y grows downwards in MuPDF)
     y1: float  # bottom edge
+    x1: float = 0.0  # right edge (used for highlighting)
 
     @property
     def end(self) -> int:

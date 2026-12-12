@@ -26,7 +26,7 @@ answer grounded in cited evidence.
 | 3 | Retrieval and RAG | ✅ |
 | 4 | LLM lease analysis and Q&A | ✅ |
 | 5 | Evaluation framework | ✅ |
-| 6 | React frontend | |
+| 6 | React frontend | ⏳ (6A done) |
 | 7 | Deployment and observability | |
 
 ## Tech stack
@@ -52,6 +52,16 @@ uv run uvicorn leaselens.main:create_app --factory --reload
 
 Then open <http://localhost:8000/api/v1/health> or the interactive docs at <http://localhost:8000/docs>.
 
+**The website** (needs [Node.js](https://nodejs.org) 26 LTS), in a second terminal:
+
+```bash
+cd frontend
+npm install                  # first time only
+npm run dev                  # then open http://localhost:5173
+```
+
+Vite forwards `/api` calls to the backend on port 8000, so both must be running.
+
 ## API
 
 | Method | Path | Purpose |
@@ -61,6 +71,8 @@ Then open <http://localhost:8000/api/v1/health> or the interactive docs at <http
 | `POST` | `/api/v1/documents` | Upload and store a lease PDF (multipart field `file`). 201 when created; 200 with the existing document if the identical file was already uploaded. |
 | `GET` | `/api/v1/documents` | List stored documents, newest first (`limit`, `offset`) |
 | `GET` | `/api/v1/documents/{id}` | A stored document with the text of every page |
+| `GET` | `/api/v1/documents/{id}/file` | The original PDF (for the viewer) |
+| `GET` | `/api/v1/documents/{id}/pages/{n}/highlight?start=&end=` | Rectangles on page *n* covering a range of its text: how citations are highlighted |
 | `GET` | `/api/v1/documents/{id}/chunks` | The lease split into clause-sized chunks: clause number and title, pages, and exact character offsets |
 | `POST` | `/api/v1/documents/{id}/search` | Find the chunks most relevant to a question: `{"query": "...", "top_k": 5, "mode": "hybrid"}`. Modes: `keyword` (BM25), `semantic` (embeddings), `hybrid` (both, fused; the default). Results carry clause, pages, offsets and each retriever's rank |
 | `POST` | `/api/v1/documents/{id}/questions` | Ask a question (`{"question": "..."}`). A local model answers from the whole lease (or, for long leases, the most relevant clauses); every statement is labelled `lease_says` or `explanation`, and citations carry the lease's own sentence text with page and character offsets |
@@ -139,6 +151,9 @@ uv run python -m leaselens.evals run qa --split dev --context whole_lease --labe
 uv run python -m leaselens.evals compare evals/results/A.json evals/results/B.json
 ```
 
+Frontend checks, from `frontend/`: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`;
+`npm run gen:api` regenerates the API types after backend schema changes.
+
 Work against `dev`; run `test` only to report final numbers, so the held-out set stays held out.
 
 Faithfulness (do cited sentences support each claim?) is judged by `gemma4:26b`, validated against 79
@@ -173,6 +188,7 @@ backend/
   evals/datasets/  # evaluation questions with gold labels (TOML)
   migrations/      # Alembic database migrations
   tests/
+frontend/          # React + TypeScript + Tailwind app (Vite); src/api/schema.d.ts is generated
 docker/            # container init scripts
 docs/adr/          # Architecture Decision Records
 ```

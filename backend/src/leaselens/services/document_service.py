@@ -25,7 +25,8 @@ from leaselens.ingestion.pdf_extractor import detect_warnings, extract_pages
 from leaselens.ingestion.validation import UploadLimits, check_file_bytes, open_pdf
 from leaselens.retrieval.embeddings import EmbeddingError
 from leaselens.services.embedding_service import EmbeddingService, EmbeddingStatus
-from leaselens.services.errors import DocumentNotFoundError
+from leaselens.services.errors import DocumentNotFoundError, PageNotFoundError
+from leaselens.services.highlight import Highlight, highlight_range
 from leaselens.storage.file_store import FileStore, pdf_key_for
 
 logger = logging.getLogger(__name__)
@@ -139,6 +140,31 @@ class DocumentService:
         if document is None:
             raise DocumentNotFoundError(f"No document with id {document_id}.")
         return document
+
+    def read_file(self, document_id: uuid.UUID) -> tuple[Document, bytes]:
+        """The stored original PDF."""
+        document = self._documents.get(document_id)
+        if document is None:
+            raise DocumentNotFoundError(f"No document with id {document_id}.")
+        return document, self._file_store.read(document.storage_key)
+
+    def highlight(
+        self, document_id: uuid.UUID, page_number: int, start: int, end: int, limits: UploadLimits
+    ) -> Highlight:
+        """Rectangles on the PDF page covering characters ``start:end`` of the stored page text.
+
+        Raises:
+            DocumentNotFoundError, PageNotFoundError, InvalidTextRangeError,
+            StoredTextMismatchError.
+        """
+        document = self._documents.get(document_id, with_pages=True)
+        if document is None:
+            raise DocumentNotFoundError(f"No document with id {document_id}.")
+        stored = {p.page_number: p.text for p in document.pages}
+        if page_number not in stored:
+            raise PageNotFoundError(f"The document has no page {page_number}.")
+        with open_pdf(self._file_store.read(document.storage_key), limits) as pdf:
+            return highlight_range(pdf, page_number, stored[page_number], start, end)
 
     def list_chunks(self, document_id: uuid.UUID) -> tuple[Document, list[ChunkRow]]:
         document = self._documents.get(document_id)

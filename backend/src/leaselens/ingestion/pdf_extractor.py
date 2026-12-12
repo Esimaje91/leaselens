@@ -58,31 +58,31 @@ def extract_pages(document: pymupdf.Document) -> tuple[ExtractedPage, ...]:
     Text comes out in content-stream order (the order the PDF's author wrote it), which is
     usually reading order for single-column leases. Sorting by position can interleave columns.
     """
-    pages: list[ExtractedPage] = []
-    for index in range(document.page_count):
-        page_number = index + 1
-        try:
-            page: pymupdf.Page = document.load_page(index)
-            fields = _filled_fields(page)
-            if fields:  # character positions are needed to write values into their blanks
-                raw = page.get_text("rawdict", flags=EXTRACTION_FLAGS)
-                layout = place_form_values(fill_form_blanks(raw, fields), fields)
-            else:
-                layout = page.get_text("dict", flags=EXTRACTION_FLAGS)
-            image_count = len(page.get_images())
-        except RuntimeError as exc:  # MuPDF raises RuntimeError subclasses for low-level failures
-            raise ExtractionError(f"Failed to extract text from page {page_number}.") from exc
-        text, lines = build_page_text(layout)
-        pages.append(
-            ExtractedPage(
-                page_number=page_number,
-                text=text,
-                image_count=image_count,
-                lines=lines,
-                height=float(page.rect.height),
-            )
-        )
-    return tuple(pages)
+    return tuple(extract_page(document, index + 1) for index in range(document.page_count))
+
+
+def extract_page(document: pymupdf.Document, page_number: int) -> ExtractedPage:
+    """Extract one page (1-based). Re-running this on a stored PDF reproduces the stored text,
+    which is what lets citations be mapped back to positions on the page."""
+    try:
+        page: pymupdf.Page = document.load_page(page_number - 1)
+        fields = _filled_fields(page)
+        if fields:  # character positions are needed to write values into their blanks
+            raw = page.get_text("rawdict", flags=EXTRACTION_FLAGS)
+            layout = place_form_values(fill_form_blanks(raw, fields), fields)
+        else:
+            layout = page.get_text("dict", flags=EXTRACTION_FLAGS)
+        image_count = len(page.get_images())
+    except RuntimeError as exc:  # MuPDF raises RuntimeError subclasses for low-level failures
+        raise ExtractionError(f"Failed to extract text from page {page_number}.") from exc
+    text, lines = build_page_text(layout)
+    return ExtractedPage(
+        page_number=page_number,
+        text=text,
+        image_count=image_count,
+        lines=lines,
+        height=float(page.rect.height),
+    )
 
 
 FormField = tuple[tuple[float, float, float, float], str]  # (x0, y0, x1, y1), value
@@ -283,7 +283,7 @@ def build_page_text(layout: dict[str, Any]) -> tuple[str, tuple[TextLine, ...]]:
                 continue
             visible = [s for s in spans if s["text"].strip()]
             leading_bold = takewhile(lambda s: _is_bold(s) or not s["text"].strip(), spans)
-            x0, y0, _, y1 = raw_line["bbox"]
+            x0, y0, x1, y1 = raw_line["bbox"]
             lines.append(
                 TextLine(
                     text=text,
@@ -294,6 +294,7 @@ def build_page_text(layout: dict[str, Any]) -> tuple[str, tuple[TextLine, ...]]:
                     x0=float(x0),
                     y0=float(y0),
                     y1=float(y1),
+                    x1=float(x1),
                 )
             )
             offset += len(text) + 1  # +1 for the "\n" separator

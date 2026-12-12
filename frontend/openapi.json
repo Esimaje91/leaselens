@@ -1,0 +1,2407 @@
+{
+  "components": {
+    "schemas": {
+      "AnalysisResponse": {
+        "properties": {
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "disclaimer": {
+            "default": "LeaseLens explains what your lease says. It is not legal advice; whether a term is allowed depends on the law where you live. For advice, contact a lawyer or a tenant-rights organization.",
+            "title": "Disclaimer",
+            "type": "string"
+          },
+          "document_id": {
+            "format": "uuid",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it failed; null unless status is failed.",
+            "title": "Error"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "prompt_version": {
+            "description": "Identifies the prompts and result format used.",
+            "title": "Prompt Version",
+            "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalysisResult"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present once status is complete."
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "running",
+              "complete",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "document_id",
+          "status",
+          "model",
+          "prompt_version",
+          "started_at",
+          "completed_at",
+          "error",
+          "result"
+        ],
+        "title": "AnalysisResponse",
+        "type": "object"
+      },
+      "AnalysisResult": {
+        "properties": {
+          "flags": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewFlag"
+            },
+            "title": "Flags",
+            "type": "array"
+          },
+          "key_terms": {
+            "items": {
+              "$ref": "#/components/schemas/KeyTerm"
+            },
+            "title": "Key Terms",
+            "type": "array"
+          },
+          "notices": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notices",
+            "type": "array"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/AnalysisUsage"
+          }
+        },
+        "required": [
+          "key_terms",
+          "flags",
+          "notices",
+          "usage"
+        ],
+        "title": "AnalysisResult",
+        "type": "object"
+      },
+      "AnalysisUsage": {
+        "properties": {
+          "llm_calls": {
+            "title": "Llm Calls",
+            "type": "integer"
+          },
+          "output_tokens": {
+            "title": "Output Tokens",
+            "type": "integer"
+          },
+          "prompt_tokens": {
+            "title": "Prompt Tokens",
+            "type": "integer"
+          },
+          "seconds": {
+            "title": "Seconds",
+            "type": "number"
+          }
+        },
+        "required": [
+          "llm_calls",
+          "prompt_tokens",
+          "output_tokens",
+          "seconds"
+        ],
+        "title": "AnalysisUsage",
+        "type": "object"
+      },
+      "AnswerStatus": {
+        "enum": [
+          "answered",
+          "partially_answered",
+          "not_in_lease"
+        ],
+        "title": "AnswerStatus",
+        "type": "string"
+      },
+      "Body_extract_document_api_v1_documents_extract_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "The lease agreement, as a PDF.",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_extract_document_api_v1_documents_extract_post",
+        "type": "object"
+      },
+      "Body_upload_document_api_v1_documents_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "The lease agreement, as a PDF.",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_document_api_v1_documents_post",
+        "type": "object"
+      },
+      "ChunkKind": {
+        "enum": [
+          "preamble",
+          "clause",
+          "text"
+        ],
+        "title": "ChunkKind",
+        "type": "string"
+      },
+      "ChunkList": {
+        "properties": {
+          "chunker_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chunker Version"
+          },
+          "document_id": {
+            "format": "uuid",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ChunkResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "document_id",
+          "chunker_version",
+          "items"
+        ],
+        "title": "ChunkList",
+        "type": "object"
+      },
+      "ChunkResponse": {
+        "description": "A clause-sized piece of the lease, with where it came from.",
+        "properties": {
+          "char_count": {
+            "title": "Char Count",
+            "type": "integer"
+          },
+          "end_offset": {
+            "description": "Character offset (exclusive) in page_end's text.",
+            "title": "End Offset",
+            "type": "integer"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ChunkKind"
+          },
+          "page_end": {
+            "title": "Page End",
+            "type": "integer"
+          },
+          "page_start": {
+            "title": "Page Start",
+            "type": "integer"
+          },
+          "part": {
+            "description": "Long clauses are split into parts, numbered from 1.",
+            "minimum": 1.0,
+            "title": "Part",
+            "type": "integer"
+          },
+          "part_count": {
+            "title": "Part Count",
+            "type": "integer"
+          },
+          "section_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "As numbered in the lease, e.g. \"13\" or \"IV\".",
+            "title": "Section Number"
+          },
+          "section_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section Title"
+          },
+          "start_offset": {
+            "description": "Character offset in page_start's text.",
+            "title": "Start Offset",
+            "type": "integer"
+          },
+          "text": {
+            "description": "Chunk text, without repeated page headers/footers.",
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "kind",
+          "section_number",
+          "section_title",
+          "part",
+          "part_count",
+          "page_start",
+          "start_offset",
+          "page_end",
+          "end_offset",
+          "char_count",
+          "text"
+        ],
+        "title": "ChunkResponse",
+        "type": "object"
+      },
+      "CitationResponse": {
+        "properties": {
+          "chunk_index": {
+            "title": "Chunk Index",
+            "type": "integer"
+          },
+          "end_offset": {
+            "description": "Character offset (exclusive) in page_end's text.",
+            "title": "End Offset",
+            "type": "integer"
+          },
+          "page_end": {
+            "title": "Page End",
+            "type": "integer"
+          },
+          "page_start": {
+            "title": "Page Start",
+            "type": "integer"
+          },
+          "section_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section Number"
+          },
+          "section_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section Title"
+          },
+          "sentence_id": {
+            "description": "As shown to the model, e.g. \"2.3\".",
+            "title": "Sentence Id",
+            "type": "string"
+          },
+          "start_offset": {
+            "description": "Character offset in page_start's text.",
+            "title": "Start Offset",
+            "type": "integer"
+          },
+          "text": {
+            "description": "The lease's own text, looked up by our code.",
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sentence_id",
+          "text",
+          "chunk_index",
+          "section_number",
+          "section_title",
+          "page_start",
+          "start_offset",
+          "page_end",
+          "end_offset"
+        ],
+        "title": "CitationResponse",
+        "type": "object"
+      },
+      "CitedSentence": {
+        "properties": {
+          "chunk_index": {
+            "title": "Chunk Index",
+            "type": "integer"
+          },
+          "end_offset": {
+            "title": "End Offset",
+            "type": "integer"
+          },
+          "page_end": {
+            "title": "Page End",
+            "type": "integer"
+          },
+          "page_start": {
+            "title": "Page Start",
+            "type": "integer"
+          },
+          "section_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section Number"
+          },
+          "section_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section Title"
+          },
+          "sentence_id": {
+            "title": "Sentence Id",
+            "type": "string"
+          },
+          "start_offset": {
+            "title": "Start Offset",
+            "type": "integer"
+          },
+          "text": {
+            "description": "The lease's own text, looked up by our code.",
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sentence_id",
+          "text",
+          "chunk_index",
+          "section_number",
+          "section_title",
+          "page_start",
+          "start_offset",
+          "page_end",
+          "end_offset"
+        ],
+        "title": "CitedSentence",
+        "type": "object"
+      },
+      "DocumentDetail": {
+        "description": "A stored document including the text of every page.",
+        "properties": {
+          "chunker_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Algorithm that produced this document's chunks; null if never chunked.",
+            "title": "Chunker Version"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "embedding_status": {
+            "$ref": "#/components/schemas/EmbeddingStatus",
+            "description": "Whether every chunk has an embedding for the configured model, which semantic and hybrid search need. 'missing'/'partial': run POST /documents/{id}/embeddings."
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "page_count": {
+            "title": "Page Count",
+            "type": "integer"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/PageResponse"
+            },
+            "title": "Pages",
+            "type": "array"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "total_characters": {
+            "title": "Total Characters",
+            "type": "integer"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/ExtractionWarningResponse"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "filename",
+          "sha256",
+          "size_bytes",
+          "page_count",
+          "total_characters",
+          "warnings",
+          "chunker_version",
+          "embedding_status",
+          "created_at",
+          "pages"
+        ],
+        "title": "DocumentDetail",
+        "type": "object"
+      },
+      "DocumentList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "DocumentList",
+        "type": "object"
+      },
+      "DocumentSummary": {
+        "description": "A stored document, without page text.",
+        "properties": {
+          "chunker_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Algorithm that produced this document's chunks; null if never chunked.",
+            "title": "Chunker Version"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "embedding_status": {
+            "$ref": "#/components/schemas/EmbeddingStatus",
+            "description": "Whether every chunk has an embedding for the configured model, which semantic and hybrid search need. 'missing'/'partial': run POST /documents/{id}/embeddings."
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "page_count": {
+            "title": "Page Count",
+            "type": "integer"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "total_characters": {
+            "title": "Total Characters",
+            "type": "integer"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/ExtractionWarningResponse"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "filename",
+          "sha256",
+          "size_bytes",
+          "page_count",
+          "total_characters",
+          "warnings",
+          "chunker_version",
+          "embedding_status",
+          "created_at"
+        ],
+        "title": "DocumentSummary",
+        "type": "object"
+      },
+      "EmbeddingReportResponse": {
+        "properties": {
+          "document_id": {
+            "format": "uuid",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "embedded_chunks": {
+            "title": "Embedded Chunks",
+            "type": "integer"
+          },
+          "embedded_now": {
+            "description": "Chunks embedded by this request.",
+            "title": "Embedded Now",
+            "type": "integer"
+          },
+          "model": {
+            "description": "Embedding model, e.g. 'BAAI/bge-small-en-v1.5'.",
+            "title": "Model",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EmbeddingStatus"
+          },
+          "total_chunks": {
+            "title": "Total Chunks",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "document_id",
+          "model",
+          "embedded_now",
+          "embedded_chunks",
+          "total_chunks",
+          "status"
+        ],
+        "title": "EmbeddingReportResponse",
+        "type": "object"
+      },
+      "EmbeddingStatus": {
+        "enum": [
+          "complete",
+          "partial",
+          "missing",
+          "disabled"
+        ],
+        "title": "EmbeddingStatus",
+        "type": "string"
+      },
+      "Environment": {
+        "description": "Deployment environment the application is running in.",
+        "enum": [
+          "local",
+          "test",
+          "production"
+        ],
+        "title": "Environment",
+        "type": "string"
+      },
+      "ErrorDetail": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "details": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Details"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ErrorDetail",
+        "type": "object"
+      },
+      "ErrorResponse": {
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorDetail"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "title": "ErrorResponse",
+        "type": "object"
+      },
+      "ExtractionResponse": {
+        "description": "Result of the stateless extract endpoint.",
+        "properties": {
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "page_count": {
+            "title": "Page Count",
+            "type": "integer"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/PageResponse"
+            },
+            "title": "Pages",
+            "type": "array"
+          },
+          "sha256": {
+            "description": "SHA-256 of the uploaded file, identifying this exact version.",
+            "title": "Sha256",
+            "type": "string"
+          },
+          "total_characters": {
+            "title": "Total Characters",
+            "type": "integer"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/ExtractionWarningResponse"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "filename",
+          "sha256",
+          "page_count",
+          "total_characters",
+          "pages",
+          "warnings"
+        ],
+        "title": "ExtractionResponse",
+        "type": "object"
+      },
+      "ExtractionWarningResponse": {
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/WarningCode"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "pages": {
+            "description": "Affected pages; empty for document-level warnings.",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Pages",
+            "type": "array"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "pages"
+        ],
+        "title": "ExtractionWarningResponse",
+        "type": "object"
+      },
+      "FieldStatus": {
+        "enum": [
+          "stated",
+          "blank_in_form",
+          "not_in_lease",
+          "unclear"
+        ],
+        "title": "FieldStatus",
+        "type": "string"
+      },
+      "FlagCategory": {
+        "enum": [
+          "one_sided",
+          "unusual",
+          "ambiguous",
+          "blank_or_incomplete",
+          "deadline_or_penalty"
+        ],
+        "title": "FlagCategory",
+        "type": "string"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HealthResponse": {
+        "description": "Liveness information about the running service.",
+        "properties": {
+          "environment": {
+            "$ref": "#/components/schemas/Environment"
+          },
+          "status": {
+            "const": "ok",
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "version",
+          "environment"
+        ],
+        "title": "HealthResponse",
+        "type": "object"
+      },
+      "HighlightRect": {
+        "properties": {
+          "x0": {
+            "title": "X0",
+            "type": "number"
+          },
+          "x1": {
+            "title": "X1",
+            "type": "number"
+          },
+          "y0": {
+            "title": "Y0",
+            "type": "number"
+          },
+          "y1": {
+            "title": "Y1",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x0",
+          "y0",
+          "x1",
+          "y1"
+        ],
+        "title": "HighlightRect",
+        "type": "object"
+      },
+      "HighlightResponse": {
+        "properties": {
+          "exact": {
+            "description": "False if any rectangle is an estimate.",
+            "title": "Exact",
+            "type": "boolean"
+          },
+          "height": {
+            "title": "Height",
+            "type": "number"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "rects": {
+            "description": "One rectangle per line the range touches.",
+            "items": {
+              "$ref": "#/components/schemas/HighlightRect"
+            },
+            "title": "Rects",
+            "type": "array"
+          },
+          "width": {
+            "description": "Page width in PDF points; scale rects by rendered width / this.",
+            "title": "Width",
+            "type": "number"
+          }
+        },
+        "required": [
+          "page",
+          "width",
+          "height",
+          "rects",
+          "exact"
+        ],
+        "title": "HighlightResponse",
+        "type": "object"
+      },
+      "KeyTerm": {
+        "properties": {
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/CitedSentence"
+            },
+            "title": "Citations",
+            "type": "array"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "notices": {
+            "description": "Problems found by validation, e.g. an unsupported figure.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Notices",
+            "type": "array"
+          },
+          "status": {
+            "$ref": "#/components/schemas/FieldStatus"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "status",
+          "summary",
+          "citations",
+          "notices"
+        ],
+        "title": "KeyTerm",
+        "type": "object"
+      },
+      "PageResponse": {
+        "properties": {
+          "char_count": {
+            "title": "Char Count",
+            "type": "integer"
+          },
+          "has_text": {
+            "title": "Has Text",
+            "type": "boolean"
+          },
+          "page_number": {
+            "description": "1-based page number, as shown in a PDF viewer.",
+            "minimum": 1.0,
+            "title": "Page Number",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "page_number",
+          "text",
+          "char_count",
+          "has_text"
+        ],
+        "title": "PageResponse",
+        "type": "object"
+      },
+      "QuestionRequest": {
+        "properties": {
+          "question": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Question",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question"
+        ],
+        "title": "QuestionRequest",
+        "type": "object"
+      },
+      "QuestionResponse": {
+        "properties": {
+          "context": {
+            "description": "whole_lease: the model read the entire lease. retrieval: only the most relevant excerpts (used for long leases).",
+            "enum": [
+              "whole_lease",
+              "retrieval"
+            ],
+            "title": "Context",
+            "type": "string"
+          },
+          "disclaimer": {
+            "default": "LeaseLens explains what your lease says. It is not legal advice; whether a term is allowed depends on the law where you live. For advice, contact a lawyer or a tenant-rights organization.",
+            "title": "Disclaimer",
+            "type": "string"
+          },
+          "document_id": {
+            "format": "uuid",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "grounded": {
+            "description": "True if at least one statement cites the lease.",
+            "title": "Grounded",
+            "type": "boolean"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null if no lease text matched, so no model was asked.",
+            "title": "Model"
+          },
+          "notices": {
+            "description": "Anything the reader should know about this answer.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Notices",
+            "type": "array"
+          },
+          "prompt_version": {
+            "title": "Prompt Version",
+            "type": "string"
+          },
+          "retrievers": {
+            "description": "Search methods used; empty for whole_lease.",
+            "items": {
+              "enum": [
+                "keyword",
+                "semantic"
+              ],
+              "type": "string"
+            },
+            "title": "Retrievers",
+            "type": "array"
+          },
+          "statements": {
+            "items": {
+              "$ref": "#/components/schemas/StatementResponse"
+            },
+            "title": "Statements",
+            "type": "array"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AnswerStatus"
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UsageResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "document_id",
+          "status",
+          "grounded",
+          "statements",
+          "notices",
+          "model",
+          "prompt_version",
+          "context",
+          "retrievers",
+          "usage"
+        ],
+        "title": "QuestionResponse",
+        "type": "object"
+      },
+      "ReadinessResponse": {
+        "description": "The service and its dependencies are able to handle requests.",
+        "properties": {
+          "database": {
+            "const": "ok",
+            "title": "Database",
+            "type": "string"
+          },
+          "status": {
+            "const": "ok",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "database"
+        ],
+        "title": "ReadinessResponse",
+        "type": "object"
+      },
+      "ReviewFlag": {
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/FlagCategory"
+          },
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/CitedSentence"
+            },
+            "title": "Citations",
+            "type": "array"
+          },
+          "question_to_ask": {
+            "title": "Question To Ask",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "category",
+          "reason",
+          "question_to_ask",
+          "citations"
+        ],
+        "title": "ReviewFlag",
+        "type": "object"
+      },
+      "SearchHitResponse": {
+        "properties": {
+          "chunk": {
+            "$ref": "#/components/schemas/ChunkResponse"
+          },
+          "keyword_rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Position in the keyword ranking; null if keyword search did not find it.",
+            "title": "Keyword Rank"
+          },
+          "matched_terms": {
+            "description": "Query terms (stemmed) that occur in this chunk, e.g. 'deposit', 'clean'.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Matched Terms",
+            "type": "array"
+          },
+          "rank": {
+            "minimum": 1.0,
+            "title": "Rank",
+            "type": "integer"
+          },
+          "score": {
+            "description": "Score of the final ordering (see score_kind); comparable within one response.",
+            "title": "Score",
+            "type": "number"
+          },
+          "semantic_rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Position in the semantic ranking; null if semantic search did not run or did not rank it among its candidates.",
+            "title": "Semantic Rank"
+          },
+          "semantic_similarity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Cosine similarity between the query and the chunk embeddings.",
+            "title": "Semantic Similarity"
+          }
+        },
+        "required": [
+          "rank",
+          "score",
+          "keyword_rank",
+          "semantic_rank",
+          "semantic_similarity",
+          "matched_terms",
+          "chunk"
+        ],
+        "title": "SearchHitResponse",
+        "type": "object"
+      },
+      "SearchMode": {
+        "enum": [
+          "keyword",
+          "semantic",
+          "hybrid"
+        ],
+        "title": "SearchMode",
+        "type": "string"
+      },
+      "SearchRequest": {
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/SearchMode",
+            "default": "hybrid",
+            "description": "'keyword': BM25 over stemmed words (exact vocabulary). 'semantic': embedding similarity (meaning). 'hybrid': both, fused by rank; falls back to keyword with a notice when semantic search is unavailable."
+          },
+          "query": {
+            "description": "A question or keywords, e.g. 'Can the landlord keep my deposit?'",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Query",
+            "type": "string"
+          },
+          "top_k": {
+            "default": 5,
+            "description": "Maximum number of results.",
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "Top K",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "SearchRequest",
+        "type": "object"
+      },
+      "SearchResponse": {
+        "properties": {
+          "document_id": {
+            "format": "uuid",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "embedding_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Embedding Model"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/SearchMode",
+            "description": "The mode requested."
+          },
+          "notices": {
+            "description": "Anything that limited this search, e.g. a fallback to keyword-only.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Notices",
+            "type": "array"
+          },
+          "query_terms": {
+            "description": "The query as keyword search understood it: stemmed words, without stopwords such as 'the'. Empty if the query had no searchable words.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Query Terms",
+            "type": "array"
+          },
+          "reranker_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when results were reranked.",
+            "title": "Reranker Model"
+          },
+          "results": {
+            "description": "Most relevant first. Keyword mode returns only chunks sharing a term with the query, so it may return fewer than top_k, or none.",
+            "items": {
+              "$ref": "#/components/schemas/SearchHitResponse"
+            },
+            "title": "Results",
+            "type": "array"
+          },
+          "retrievers": {
+            "description": "What actually ran. Hybrid lists only 'keyword' if it fell back.",
+            "items": {
+              "enum": [
+                "keyword",
+                "semantic"
+              ],
+              "type": "string"
+            },
+            "title": "Retrievers",
+            "type": "array"
+          },
+          "score_kind": {
+            "enum": [
+              "bm25",
+              "cosine",
+              "rrf",
+              "rerank"
+            ],
+            "title": "Score Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "document_id",
+          "mode",
+          "retrievers",
+          "score_kind",
+          "query_terms",
+          "notices",
+          "embedding_model",
+          "reranker_model",
+          "results"
+        ],
+        "title": "SearchResponse",
+        "type": "object"
+      },
+      "StatementKind": {
+        "enum": [
+          "lease_says",
+          "explanation"
+        ],
+        "title": "StatementKind",
+        "type": "string"
+      },
+      "StatementResponse": {
+        "properties": {
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/CitationResponse"
+            },
+            "title": "Citations",
+            "type": "array"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/StatementKind",
+            "description": "lease_says: a claim about the lease's content. explanation: the model's own summary or suggestion."
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "verified": {
+            "description": "For lease_says: whether it has at least one valid citation. Unverified statements must not be presented as what the lease says.",
+            "title": "Verified",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "text",
+          "kind",
+          "verified",
+          "citations"
+        ],
+        "title": "StatementResponse",
+        "type": "object"
+      },
+      "UsageResponse": {
+        "properties": {
+          "duration_ms": {
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "output_tokens": {
+            "title": "Output Tokens",
+            "type": "integer"
+          },
+          "prompt_tokens": {
+            "title": "Prompt Tokens",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "prompt_tokens",
+          "output_tokens",
+          "duration_ms"
+        ],
+        "title": "UsageResponse",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      },
+      "WarningCode": {
+        "enum": [
+          "no_text_layer",
+          "blank_page",
+          "pdf_repaired",
+          "no_clause_structure"
+        ],
+        "title": "WarningCode",
+        "type": "string"
+      }
+    }
+  },
+  "info": {
+    "description": "Educational lease review tool. Not a substitute for legal advice.",
+    "title": "LeaseLens",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/documents": {
+      "get": {
+        "operationId": "list_documents_api_v1_documents_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List stored documents, newest first",
+        "tags": [
+          "documents"
+        ]
+      },
+      "post": {
+        "description": "Validate, extract and store the PDF. Re-uploading an identical file returns the existing\ndocument with status 200 instead of creating a duplicate.",
+        "operationId": "upload_document_api_v1_documents_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_document_api_v1_documents_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentSummary"
+                }
+              }
+            },
+            "description": "Identical file already stored."
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The file exceeds the upload size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The file is not a PDF."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Empty, corrupt, password-protected, or too many pages."
+          }
+        },
+        "summary": "Upload and store a lease PDF",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/v1/documents/extract": {
+      "post": {
+        "description": "Validate the PDF and return its text with page numbers. Nothing is stored.",
+        "operationId": "extract_document_api_v1_documents_extract_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_extract_document_api_v1_documents_extract_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtractionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The file exceeds the upload size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The file is not a PDF."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Empty, corrupt, password-protected, or too many pages."
+          }
+        },
+        "summary": "Extract text from a lease PDF without storing it",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/v1/documents/{document_id}": {
+      "delete": {
+        "operationId": "delete_document_api_v1_documents__document_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No document with this id."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete a document and its stored file",
+        "tags": [
+          "documents"
+        ]
+      },
+      "get": {
+        "operationId": "get_document_api_v1_documents__document_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No document with this id."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get a stored document with its page text",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/v1/documents/{document_id}/analysis": {
+      "get": {
+        "operationId": "get_analysis_api_v1_documents__document_id__analysis_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalysisResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No document, or not analysed."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get the lease analysis and its status",
+        "tags": [
+          "documents"
+        ]
+      },
+      "post": {
+        "description": "Starts an analysis (202) and returns immediately; poll GET .../analysis until status is\ncomplete or failed. Takes a few minutes with a local model. If a result exists (or a run is in\nprogress), returns it with 200 instead, unless refresh=true. A failed analysis is retried.",
+        "operationId": "start_analysis_api_v1_documents__document_id__analysis_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Re-run even if a result exists.",
+            "in": "query",
+            "name": "refresh",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Re-run even if a result exists.",
+              "title": "Refresh",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalysisResponse"
+                }
+              }
+            },
+            "description": "Existing analysis (complete or running)."
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalysisResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No document with this id."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The language model is switched off, not running, or not downloaded (llm_unavailable)."
+          }
+        },
+        "summary": "Analyse the lease: key terms and clauses worth a closer look (runs in background)",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/v1/documents/{document_id}/chunks": {
+      "get": {
+        "operationId": "list_chunks_api_v1_documents__document_id__chunks_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChunkList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No document with this id."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get a document's clause chunks, in reading order",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/v1/documents/{document_id}/embeddings": {
+      "post": {
+        "description": "Needed for documents uploaded before embeddings were enabled, after an embedding failure\nat upload, or after changing the embedding model. Safe to repeat: only missing chunks are\nembedded.",
+        "operationId": "embed_document_api_v1_documents__document_id__embeddings_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmbeddingReportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No document with this id."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Embeddings are switched off, missing for this document, or the model failed (codes embeddings_unavailable, embedding_failed)."
+          }
+        },
+        "summary": "Embed the document's chunks that have no embedding yet",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/v1/documents/{document_id}/file": {
+      "get": {
+        "operationId": "get_document_file_api_v1_documents__document_id__file_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {}
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No document with this id."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Download the original PDF",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/v1/documents/{document_id}/pages/{page_number}/highlight": {
+      "get": {
+        "description": "``start``/``end`` are the character offsets a citation carries (page_start/start_offset,\npage_end/end_offset); a citation spanning two pages is highlighted with one call per page.",
+        "operationId": "highlight_api_v1_documents__document_id__pages__page_number__highlight_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "page_number",
+            "required": true,
+            "schema": {
+              "title": "Page Number",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "title": "Start",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "title": "End",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HighlightResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No document with this id."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Stored text no longer matches the PDF."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rectangles on a page covering a range of its text (for highlighting citations)",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/v1/documents/{document_id}/questions": {
+      "post": {
+        "description": "Answered by a local language model from the most relevant parts of the lease. Every\ncitation's text is the lease's own text, looked up by sentence ID; statements about the lease\nwithout a valid citation are marked unverified.",
+        "operationId": "ask_question_api_v1_documents__document_id__questions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuestionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No document with this id."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The model's reply was unusable (llm_bad_output)."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The language model is switched off, not running, or not downloaded (llm_unavailable)."
+          }
+        },
+        "summary": "Ask a question about the lease; the answer cites the lease's sentences",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/v1/documents/{document_id}/search": {
+      "post": {
+        "description": "Rank the document's chunks against the query. Each result carries the chunk's clause\nnumber, title, pages and offsets, so it can be cited.",
+        "operationId": "search_document_api_v1_documents__document_id__search_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No document with this id."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Embeddings are switched off, missing for this document, or the model failed (codes embeddings_unavailable, embedding_failed)."
+          }
+        },
+        "summary": "Find the chunks of a document most relevant to a question",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/v1/health": {
+      "get": {
+        "description": "Report that the service process is up.",
+        "operationId": "health_api_v1_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Health",
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/api/v1/health/ready": {
+      "get": {
+        "description": "Check the database answers. A failure becomes a 503 via the OperationalError handler.",
+        "operationId": "readiness_api_v1_health_ready_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The database is unreachable."
+          }
+        },
+        "summary": "Readiness",
+        "tags": [
+          "health"
+        ]
+      }
+    }
+  }
+}

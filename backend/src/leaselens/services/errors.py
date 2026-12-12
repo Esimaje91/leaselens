@@ -14,3 +14,21 @@ class EmbeddingsUnavailableError(LeaseLensError):
 
     status_code = 503
     code = "embeddings_unavailable"
+
+
+class PageNotFoundError(LeaseLensError):
+    status_code = 404
+    code = "page_not_found"
+
+
+class InvalidTextRangeError(LeaseLensError):
+    status_code = 422
+    code = "invalid_text_range"
+
+
+class StoredTextMismatchError(LeaseLensError):
+    """Re-reading the stored PDF no longer reproduces the stored page text (the extractor changed
+    since upload), so offsets can't be mapped to positions. Re-uploading fixes it."""
+
+    status_code = 409
+    code = "stored_text_mismatch"
