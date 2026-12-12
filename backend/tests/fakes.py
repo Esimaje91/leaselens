@@ -52,6 +52,9 @@ class ScriptedChatModel:
     def model_id(self) -> str:
         return self._model_id
 
+    def check(self) -> str | None:
+        return None
+
     def complete_json(self, *, system: str, user: str, schema: type[T]) -> StructuredResponse[T]:
         self.prompts.append(user)
         first_id = re.search(r"\[(\d+\.\d+)\]", user)
@@ -66,6 +69,9 @@ class ScriptedChatModel:
 
 
 class FailingChatModel(ScriptedChatModel):
+    def check(self) -> str | None:
+        return "The local AI (Ollama) isn't running. Open the Ollama app."
+
     def complete_json(self, *, system: str, user: str, schema: type[T]) -> StructuredResponse[T]:
         raise LLMUnavailableError("Cannot reach the local Ollama server. Start the Ollama app.")
 

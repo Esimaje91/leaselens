@@ -10,7 +10,7 @@ something is postponed. Each item links to where it was decided.
 |---|---|---|---|
 | 1 | **Review flags**: redesign (e.g. only quote-backed deadline/penalty and blank-field flags), re-measure, then decide whether they appear in the UI | Human labels found 13 of 19 misleading; kept out of the default screens in Phase 6 | ADR 0010 |
 | 2 | **Comparison with the law**: choose a jurisdiction and authoritative, versioned, dated legal sources | Needs a deliberate decision on jurisdiction and sources; out of scope so far | Phase 4 plan, ADR 0008 |
-| 3 | **Authentication / accounts** | Anyone who can reach the API can read and delete every document; required before any public deployment | README, Phase 7 |
+| 3 | **Authentication / accounts, then public hosting** (HTTPS, a server able to run the models, backups) | Anyone who can reach the app can read and delete every document; hosting a model costs money. Phase 7 packaged the app for a machine you control, bound to localhost | README, ADR 0012 |
 | 4 | **Scanned PDFs (OCR)**: currently reported as `no_text_layer`, not read | Not in the original scope | ADR 0002 |
 | 5 | **Privacy of hosted options**: if a hosted model or embedding API is ever used, review its data terms first | Everything is local today | ADRs 0006, 0007 |
 
@@ -40,3 +40,6 @@ something is postponed. Each item links to where it was decided.
 | 20 | Highlight rectangles assume an unrotated page whose crop box starts at (0, 0); rotated or offset pages would misalign | ADR 0011 |
 | 21 | Phone layout: the lease page is desktop-first (PDF and panel side by side) | ADR 0011 |
 | 22 | Question history is not saved between visits | ADR 0011 |
+| 23 | Metrics and dashboards (e.g. Prometheus, Grafana): structured logs and readiness only so far | ADR 0012 |
+| 24 | Image size (~700 MB: ONNX Runtime, numpy, PyMuPDF); a model-less 'API only' image could be smaller | ADR 0012 |
+| 25 | CI doesn't run the model-backed evaluations (`-m model`, `-m llm`); a scheduled job on a machine with Ollama could | ADR 0012 |

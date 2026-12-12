@@ -1,4 +1,6 @@
-# Local development services. Start with:  docker compose up -d
+# The whole app:            docker compose up -d        then open http://localhost:8080
+# Database only (for dev):  docker compose up -d db
+# The language model runs in the Ollama app on the host (see README "Run with Docker").
 services:
   db:
     # PostgreSQL with the pgvector extension available (vector columns arrive in Phase 3).
@@ -20,6 +22,30 @@ services:
       interval: 2s
       timeout: 3s
       retries: 15
+
+  app:
+    build: .
+    image: leaselens:local
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      LEASELENS_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-leaselens}:${POSTGRES_PASSWORD:-leaselens}@db:5432/${POSTGRES_DB:-leaselens}
+      # Ollama runs natively on the host (on a Mac it can use the GPU; in Docker it couldn't).
+      LEASELENS_OLLAMA_HOST: ${LEASELENS_OLLAMA_HOST:-http://host.docker.internal:11434}
+    extra_hosts:
+      # Makes host.docker.internal work on Linux too (Docker Desktop provides it already).
+      - "host.docker.internal:host-gateway"
+    ports:
+      # Localhost only: there is no authentication yet (docs/backlog.md item 3).
+      - "127.0.0.1:${APP_PORT:-8080}:8000"
+    volumes:
+      # Uploaded PDFs and downloaded models, shared with the development server (backend/data),
+      # so both ways of running see the same leases and download each model once.
+      # On Linux, if the container can't write here, run it as your user: add  user: "1000:1000"
+      # (your `id -u`:`id -g`).
+      - ./backend/data:/data
+    restart: unless-stopped
 
 volumes:
   pgdata:

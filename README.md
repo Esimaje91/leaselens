@@ -27,7 +27,7 @@ answer grounded in cited evidence.
 | 4 | LLM lease analysis and Q&A | ✅ |
 | 5 | Evaluation framework | ✅ |
 | 6 | React frontend | ✅ |
-| 7 | Deployment and observability | |
+| 7 | Deployment and observability | ✅ (local packaging; public hosting deferred) |
 
 ## Tech stack
 
@@ -35,14 +35,31 @@ Python 3.12 · FastAPI · Pydantic · PyMuPDF · PostgreSQL 17 + pgvector · SQL
 fastembed (local ONNX embedding and reranking models) · Ollama (local language model) · Docker Compose ·
 uv · pytest · ruff · mypy. Later phases add React + TypeScript + Tailwind.
 
-## Getting started
+## Run with Docker (the whole app)
+
+Prerequisites: [Docker](https://www.docker.com/products/docker-desktop/) and the
+[Ollama](https://ollama.com/download) app running on this computer with the model downloaded
+(`ollama pull qwen3.5:9b`). Ollama stays outside Docker: on a Mac, Docker can't use the GPU.
+
+```bash
+docker compose up -d          # builds the image the first time (a few minutes)
+```
+
+Then open <http://localhost:8080>. Migrations run on start; uploads and downloaded models live in
+`backend/data/` (shared with the development setup below), so nothing is lost on restart or rebuild.
+`docker compose logs -f app` shows the logs (one JSON object per line, each with a `request_id`);
+<http://localhost:8080/api/v1/health/ready> reports each part (database, language model, embeddings).
+After pulling changes: `docker compose up -d --build`. The app listens on localhost only: there are no
+accounts yet (see [docs/backlog.md](docs/backlog.md)).
+
+## Getting started (development)
 
 Prerequisites: [uv](https://docs.astral.sh/uv/getting-started/installation/) (it installs the right Python
 for you), [Docker](https://www.docker.com/products/docker-desktop/), and, for questions,
 [Ollama](https://ollama.com/download) with the model downloaded: `ollama pull qwen3.5:9b` (7.6 GB).
 
 ```bash
-docker compose up -d         # from the repo root: start PostgreSQL (dev + test databases)
+docker compose up -d db      # from the repo root: start PostgreSQL only (dev + test databases)
 cd backend
 uv sync                      # create .venv with Python 3.12 + all dependencies
 cp .env.example .env         # LEASELENS_DATABASE_URL is required; the example matches docker-compose
@@ -119,7 +136,7 @@ are prompts to look closer and ask questions, never legal judgments. See
 
 ## Development
 
-All commands run from `backend/`. Tests need the database container running (`docker compose up -d`);
+All commands run from `backend/`. Tests need the database container running (`docker compose up -d db`);
 they use a separate `leaselens_test` database and never touch development data.
 
 ```bash
@@ -150,6 +167,9 @@ uv run python -m leaselens.evals run qa --split dev          # ~20 min (Ollama r
 uv run python -m leaselens.evals run qa --split dev --context whole_lease --label whole-lease
 uv run python -m leaselens.evals compare evals/results/A.json evals/results/B.json
 ```
+
+GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the backend and frontend
+checks and a Docker build on every push.
 
 Frontend checks, from `frontend/`: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`;
 `npm run gen:api` regenerates the API types after backend schema changes.

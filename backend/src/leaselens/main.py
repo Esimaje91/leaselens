@@ -12,6 +12,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from leaselens import __version__
 from leaselens.api.error_handlers import register_exception_handlers
+from leaselens.api.frontend import mount_frontend
+from leaselens.api.middleware import add_request_context
 from leaselens.api.router import api_router
 from leaselens.core.config import Settings, get_settings
 from leaselens.core.logging import configure_logging
@@ -31,7 +33,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     environment via ``get_settings()``.
     """
     settings = settings or get_settings()
-    configure_logging(settings.log_level)
+    configure_logging(settings.log_level, settings.log_format)
 
     # Creating the engine doesn't connect; the first request (or /health/ready) does.
     engine = create_db_engine(settings.database_url.get_secret_value())
@@ -66,7 +68,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     register_exception_handlers(app)
+    add_request_context(app)
     app.include_router(api_router, prefix=settings.api_prefix)
+    if settings.frontend_dist is not None:
+        mount_frontend(app, settings.frontend_dist, settings.api_prefix)  # last: it catches all
 
     logger.info(
         "Created %s v%s (environment=%s, embeddings=%s, reranker=%s, llm=%s)",

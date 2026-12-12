@@ -236,7 +236,7 @@ export interface paths {
         };
         /**
          * Readiness
-         * @description Check the database answers. A failure becomes a 503 via the OperationalError handler.
+         * @description Check each part. A database failure becomes a 503 via the OperationalError handler.
          */
         get: operations["readiness_api_v1_health_ready_get"];
         put?: never;
@@ -451,6 +451,24 @@ export interface components {
              * @description The lease's own text, looked up by our code.
              */
             text: string;
+        };
+        /** ComponentStatus */
+        ComponentStatus: {
+            /**
+             * Detail
+             * @description What's wrong, in words a user can act on.
+             */
+            detail: string | null;
+            /**
+             * Model
+             * @description The configured model, if any.
+             */
+            model: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "unavailable" | "disabled";
         };
         /**
          * DocumentDetail
@@ -761,7 +779,9 @@ export interface components {
         };
         /**
          * ReadinessResponse
-         * @description The service and its dependencies are able to handle requests.
+         * @description Whether the service can work, part by part. The database is required (if it's down, the
+         *     endpoint returns 503); without the language model, upload and search still work, so the
+         *     status is "degraded" rather than an error.
          */
         ReadinessResponse: {
             /**
@@ -769,11 +789,13 @@ export interface components {
              * @constant
              */
             database: "ok";
+            embeddings: components["schemas"]["ComponentStatus"];
+            llm: components["schemas"]["ComponentStatus"];
             /**
              * Status
-             * @constant
+             * @enum {string}
              */
-            status: "ok";
+            status: "ok" | "degraded";
         };
         /** ReviewFlag */
         ReviewFlag: {

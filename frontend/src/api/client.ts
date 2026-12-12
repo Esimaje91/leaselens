@@ -17,6 +17,7 @@ export type CitedSentence = Schemas['CitedSentence']
 export type Answer = Schemas['QuestionResponse']
 export type Statement = Schemas['StatementResponse']
 export type Citation = Schemas['CitationResponse']
+export type Readiness = Schemas['ReadinessResponse']
 
 const BASE = '/api/v1'
 
@@ -63,6 +64,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  readiness: () => request<Readiness>('/health/ready'),
+
   listDocuments: (limit = 100) => request<DocumentList>(`/documents?limit=${limit}`),
 
   uploadDocument: (file: File) => {

@@ -2,7 +2,7 @@
 
 - ``/health``: liveness. Is the process up? Never touches dependencies, so a database outage doesn't
   make an orchestrator restart a healthy process.
-- ``/health/ready``: readiness. Can the service do useful work right now (database reachable)?
+- ``/health/ready``: readiness, part by part: database (required), language model, embeddings.
 """
 
 from typing import Any
@@ -11,9 +11,9 @@ from fastapi import APIRouter
 from sqlalchemy import text
 
 from leaselens import __version__
-from leaselens.api.dependencies import SessionDep, SettingsDep
+from leaselens.api.dependencies import ChatModelDep, EmbedderDep, SessionDep, SettingsDep
 from leaselens.schemas.errors import ErrorResponse
-from leaselens.schemas.health import HealthResponse, ReadinessResponse
+from leaselens.schemas.health import ComponentStatus, HealthResponse, ReadinessResponse
 
 router = APIRouter(tags=["health"])
 
@@ -29,7 +29,26 @@ async def health(settings: SettingsDep) -> HealthResponse:
 
 
 @router.get("/health/ready", response_model=ReadinessResponse, responses=_UNAVAILABLE)
-def readiness(session: SessionDep) -> ReadinessResponse:
-    """Check the database answers. A failure becomes a 503 via the OperationalError handler."""
+def readiness(
+    session: SessionDep, chat_model: ChatModelDep, embedder: EmbedderDep
+) -> ReadinessResponse:
+    """Check each part. A database failure becomes a 503 via the OperationalError handler."""
     session.execute(text("SELECT 1"))
-    return ReadinessResponse(status="ok", database="ok")
+    if chat_model is None:
+        llm = ComponentStatus(status="disabled", model=None, detail=None)
+    else:
+        problem = chat_model.check()
+        llm = ComponentStatus(
+            status="unavailable" if problem else "ok", model=chat_model.model_id, detail=problem
+        )
+    embeddings = (
+        ComponentStatus(status="ok", model=embedder.model_id, detail=None)
+        if embedder
+        else ComponentStatus(status="disabled", model=None, detail=None)
+    )
+    return ReadinessResponse(
+        status="degraded" if llm.status == "unavailable" else "ok",
+        database="ok",
+        llm=llm,
+        embeddings=embeddings,
+    )

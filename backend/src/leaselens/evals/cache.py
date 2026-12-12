@@ -26,6 +26,9 @@ class CachingChatModel:
     def model_id(self) -> str:
         return self._inner.model_id
 
+    def check(self) -> str | None:
+        return self._inner.check()
+
     def complete_json(self, *, system: str, user: str, schema: type[T]) -> StructuredResponse[T]:
         key = hashlib.sha256(
             json.dumps(

@@ -1,0 +1,72 @@
+# Checks every push and pull request. The opt-in model tests (pytest -m model / -m llm) need
+# Ollama and large downloads, so they stay manual (see README "Development").
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: leaselens
+          POSTGRES_PASSWORD: leaselens
+          POSTGRES_DB: leaselens_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U leaselens -d leaselens_test"
+          --health-interval 2s --health-timeout 3s --health-retries 15
+    env:
+      LEASELENS_TEST_DATABASE_URL: postgresql+psycopg://leaselens:leaselens@localhost:5432/leaselens_test
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          version: "0.13.13"
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: uv run ruff format --check .
+      - run: uv run ruff check .
+      - run: uv run mypy src tests
+      - run: uv run pytest
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run format:check
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the app image
+        run: docker build --tag leaselens:ci .

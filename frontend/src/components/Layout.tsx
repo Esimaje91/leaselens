@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 
+import { HealthBanner } from './HealthBanner'
+
 /** The frame of every page: header, content, and the always-visible disclaimer. */
 export function Layout({ children }: { children: ReactNode }) {
   return (
@@ -11,6 +13,7 @@ export function Layout({ children }: { children: ReactNode }) {
         </Link>
         <span className="text-sm text-muted">Read your lease with someone beside you</span>
       </header>
+      <HealthBanner />
       <main className="min-h-0 flex-1 overflow-y-auto">{children}</main>
       <footer
         role="note"

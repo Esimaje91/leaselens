@@ -43,6 +43,11 @@ class ChatModel(Protocol):
     @property
     def model_id(self) -> str: ...
 
+    def check(self) -> str | None:
+        """Quick readiness check: None if the model can answer, otherwise what's wrong, in words
+        a user can act on. Must return within a couple of seconds."""
+        ...
+
     def complete_json(self, *, system: str, user: str, schema: type[T]) -> StructuredResponse[T]:
         """Ask the model for a reply that validates as ``schema``.
 

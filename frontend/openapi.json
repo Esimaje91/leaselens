@@ -460,6 +460,50 @@
         "title": "CitedSentence",
         "type": "object"
       },
+      "ComponentStatus": {
+        "properties": {
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What's wrong, in words a user can act on.",
+            "title": "Detail"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The configured model, if any.",
+            "title": "Model"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "unavailable",
+              "disabled"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "model",
+          "detail"
+        ],
+        "title": "ComponentStatus",
+        "type": "object"
+      },
       "DocumentDetail": {
         "description": "A stored document including the text of every page.",
         "properties": {
@@ -1133,22 +1177,33 @@
         "type": "object"
       },
       "ReadinessResponse": {
-        "description": "The service and its dependencies are able to handle requests.",
+        "description": "Whether the service can work, part by part. The database is required (if it's down, the\nendpoint returns 503); without the language model, upload and search still work, so the\nstatus is \"degraded\" rather than an error.",
         "properties": {
           "database": {
             "const": "ok",
             "title": "Database",
             "type": "string"
           },
+          "embeddings": {
+            "$ref": "#/components/schemas/ComponentStatus"
+          },
+          "llm": {
+            "$ref": "#/components/schemas/ComponentStatus"
+          },
           "status": {
-            "const": "ok",
+            "enum": [
+              "ok",
+              "degraded"
+            ],
             "title": "Status",
             "type": "string"
           }
         },
         "required": [
           "status",
-          "database"
+          "database",
+          "llm",
+          "embeddings"
         ],
         "title": "ReadinessResponse",
         "type": "object"
@@ -2373,7 +2428,7 @@
     },
     "/api/v1/health/ready": {
       "get": {
-        "description": "Check the database answers. A failure becomes a 503 via the OperationalError handler.",
+        "description": "Check each part. A database failure becomes a 503 via the OperationalError handler.",
         "operationId": "readiness_api_v1_health_ready_get",
         "responses": {
           "200": {

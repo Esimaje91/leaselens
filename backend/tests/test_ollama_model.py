@@ -106,3 +106,28 @@ def test_provider_follows_settings() -> None:
     model = build_chat_model(settings(llm_model="gpt-oss:20b"))
     assert isinstance(model, OllamaChatModel)
     assert model.model_id == "gpt-oss:20b"
+
+
+class ListingClient(StubClient):
+    def __init__(self, models: list[str] | Exception) -> None:
+        super().__init__(None)
+        self.models = models
+
+    def list(self) -> Any:
+        if isinstance(self.models, Exception):
+            raise self.models
+        return SimpleNamespace(models=[SimpleNamespace(model=m) for m in self.models])
+
+
+@pytest.mark.parametrize(
+    ("models", "expected"),
+    [
+        (["qwen3.5:9b", "gemma4:26b"], None),
+        (["gemma4:26b"], "The AI model isn't downloaded yet. Run: ollama pull qwen3.5:9b"),
+        (ConnectionError("refused"), "The local AI (Ollama) isn't running. Open the Ollama app."),
+    ],
+)
+def test_check_reports_what_is_wrong(models: list[str] | Exception, expected: str | None) -> None:
+    model = OllamaChatModel("qwen3.5:9b", client=ListingClient(models))
+
+    assert model.check() == expected

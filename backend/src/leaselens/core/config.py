@@ -57,6 +57,8 @@ class Settings(BaseSettings):
     app_name: str = "LeaseLens"
     environment: Environment = Environment.LOCAL
     log_level: LogLevel = "INFO"
+    # text: readable lines for development; json: one JSON object per line, for containers.
+    log_format: Literal["text", "json"] = "text"
     api_prefix: str = Field(default="/api/v1", pattern=r"^/[A-Za-z0-9/_-]*[A-Za-z0-9_-]$")
     # Parsed from JSON in env vars, e.g. LEASELENS_CORS_ORIGINS='["http://localhost:5173"]'
     cors_origins: list[str] = Field(default_factory=list)
@@ -65,6 +67,8 @@ class Settings(BaseSettings):
     # Required, no default: a missing database URL should stop startup, not silently use a guess.
     # SecretStr keeps the password out of logs, reprs and tracebacks.
     database_url: SecretStr
+    # The built React app (frontend/dist) to serve at "/", or None to serve the API only.
+    frontend_dist: Path | None = None
     # Where original uploaded PDFs are kept. Relative paths resolve against the working directory.
     storage_dir: Path = Path("data/uploads")
 

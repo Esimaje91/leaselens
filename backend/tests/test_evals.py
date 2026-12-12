@@ -177,6 +177,9 @@ class CountingModel:
     def model_id(self) -> str:
         return "test/counting"
 
+    def check(self) -> str | None:
+        return None
+
     def complete_json(self, *, system: str, user: str, schema: type[T]) -> StructuredResponse[T]:
         self.calls += 1
         return StructuredResponse(

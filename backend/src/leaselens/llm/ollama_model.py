@@ -48,10 +48,20 @@ class OllamaChatModel:
         self._think = think
         self._keep_alive = keep_alive
         self._client = client or ollama.Client(host=host, timeout=timeout_seconds)
+        self._check_client = client or ollama.Client(host=host, timeout=2.0)
 
     @property
     def model_id(self) -> str:
         return self._model
+
+    def check(self) -> str | None:
+        try:
+            available = {m.model for m in self._check_client.list().models}
+        except (ConnectionError, httpx.HTTPError, ollama.ResponseError):
+            return "The local AI (Ollama) isn't running. Open the Ollama app."
+        if self._model not in available:
+            return f"The AI model isn't downloaded yet. Run: ollama pull {self._model}"
+        return None
 
     def complete_json(self, *, system: str, user: str, schema: type[T]) -> StructuredResponse[T]:
         json_schema = schema.model_json_schema()
