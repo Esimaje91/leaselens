@@ -5,8 +5,8 @@
  */
 import { useId, useRef, useState } from 'react'
 
-import type { TextSpan } from '../lib/citations'
-import { whereInLease, type QuotedSentence } from '../lib/quotes'
+import type { ShowFn } from '../lib/citations'
+import { showLabel, whereInLease, type QuotedSentence } from '../lib/quotes'
 
 const PREVIEW_WIDTH = 320
 
@@ -17,7 +17,7 @@ export function CitationChip({
 }: {
   number: number
   quote: QuotedSentence
-  onShow: (span: TextSpan) => void
+  onShow: ShowFn
 }) {
   const id = useId()
   const chip = useRef<HTMLButtonElement>(null)
@@ -36,7 +36,9 @@ export function CitationChip({
       <button
         ref={chip}
         type="button"
-        onClick={() => onShow(quote)}
+        onClick={() =>
+          onShow(quote, showLabel(`Highlighted from your answer: source ${number}`, quote))
+        }
         onMouseEnter={open}
         onMouseLeave={() => setAt(null)}
         onFocus={open}
@@ -44,7 +46,7 @@ export function CitationChip({
         onKeyDown={(e) => e.key === 'Escape' && setAt(null)}
         aria-label={`Source ${number}: ${where}. Show in the lease`}
         aria-describedby={at ? id : undefined}
-        className="mx-0.5 inline-flex min-h-6 min-w-6 items-center justify-center rounded-[var(--radius-sm)] bg-absent-soft px-1.5 align-[0.1em] font-sans text-xs font-bold text-muted tabular-nums transition-colors duration-150 hover:bg-accent-soft hover:text-accent"
+        className="mx-0.5 inline-flex min-h-6 min-w-6 items-center justify-center rounded-[var(--radius-sm)] bg-accent-soft px-1.5 align-[0.1em] font-sans text-xs font-bold text-accent tabular-nums transition-colors duration-150 hover:bg-accent hover:text-on-accent"
       >
         {number}
       </button>

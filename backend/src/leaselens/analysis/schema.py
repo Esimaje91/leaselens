@@ -4,6 +4,7 @@ The result models are stored as JSON in ``lease_analyses.result`` and returned b
 unchanged. ``ANALYSIS_PROMPT_VERSION`` (stored alongside) identifies the format and prompts.
 """
 
+from datetime import datetime
 from enum import StrEnum
 from typing import Literal
 
@@ -97,6 +98,9 @@ class AnalysisProgress(BaseModel):
     stage: Literal["key_terms", "clauses"]
     done: int = Field(description="Steps finished in this stage.")
     total: int = Field(description="Steps in this stage.")
+    stage_started_at: datetime | None = Field(
+        default=None, description="When this stage began (for a time-left estimate)."
+    )
 
 
 class AnalysisUsage(BaseModel):
@@ -109,5 +113,10 @@ class AnalysisUsage(BaseModel):
 class AnalysisResult(BaseModel):
     key_terms: list[KeyTerm]
     flags: list[ReviewFlag]
+    read_whole_lease: bool = Field(
+        default=False,
+        description="True if the key terms came from one request that saw the whole lease "
+        "(most leases); false if each term was looked up in the most relevant excerpts.",
+    )
     notices: list[str]
     usage: AnalysisUsage

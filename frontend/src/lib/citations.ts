@@ -57,3 +57,7 @@ export function toBox(
     height: (rect.y1 - rect.y0) * scale + 2 * padding,
   }
 }
+
+/** Show a span of the lease in the PDF; ``label`` says where it was asked from, for the banner
+ * above the PDF (e.g. "Highlighted from your summary: Rent, clause 4, page 2"). */
+export type ShowFn = (span: TextSpan, label: string) => void

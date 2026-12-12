@@ -6,7 +6,8 @@ this list whenever something is postponed.
 **Review of 2026-12-12** (after Phase 7): every item was decided: do now, defer (with a reason), or
 drop. Items marked *Do now* are worked through in this order: quick fixes (15, 20, 10), re-measure
 (6), question history (22), flags redesign (1). OCR (4) was deferred on 2026-12-12 (see below), and
-Phase 8 (the answering experience, ADR 0014) was added after the review.
+Phase 8 (the answering experience, ADR 0014) and a first-visit welcome with a sample lease (ADR 0011
+addendum) were added after the review.
 
 ## Do now
 
@@ -26,6 +27,9 @@ Phase 8 (the answering experience, ADR 0014) was added after the review.
 | 2 | Comparison with the law | Needs a chosen jurisdiction and authoritative, versioned, dated legal sources: a project of its own | Phase 4 plan, ADR 0008 |
 | 3 | Authentication / accounts, then public hosting (HTTPS, a server able to run the models, backups, image size ~700 MB) | Costs money and is a product decision; LeaseLens works locally, bound to localhost (merged: former 18, 24) | ADR 0012 |
 | 4 | **Scanned PDFs (OCR)**: currently reported as `no_text_layer`. Plan: Tesseract (free, local), clearly marked in the UI, measured on scanned test leases | Deferred 2026-12-12 to close the project for now: needs Tesseract installed (Homebrew, not on this machine) and scanned test leases. **First item to pick up next** | Phase 1, review of 2026-12-12 |
+| 26 | A headline sentence for the summary ("A 12-month lease at $1,850 a month") | New model-written text: needs citations, figure checks and an evaluation before it is shown | ADR 0015 |
+| 27 | Select a sentence in the PDF and ask about it | Needs a selectable text layer and mapping selections to lease offsets; the largest item of the design review | ADR 0015 |
+| 28 | Search inside the PDF | Not needed for the main flows; left out rather than shown as a dead button | ADR 0015 |
 | 7 | Leases longer than ~25k tokens; the retrieval fallback untested on real long leases | Needs a real long lease to test with | ADR 0009 |
 | 8 | Compare other answering models; thinking mode for answers | ~30 GB of downloads; `qwen3.5:9b` passes | ADRs 0007, 0010 |
 | 9 | More leases (especially real filled-in ones); a second human labeller | Needs data and people | ADRs 0009, 0010 |

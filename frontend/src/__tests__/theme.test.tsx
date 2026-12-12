@@ -13,21 +13,21 @@ describe('ThemeToggle', () => {
   it('switches the theme and remembers the choice', async () => {
     document.documentElement.dataset.theme = 'light'
     render(<ThemeToggle />)
-    const toggle = screen.getByRole('button', { name: 'Dark theme' })
-    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    const toggle = screen.getByRole('switch', { name: 'Dark theme' })
+    expect(toggle).toHaveAttribute('aria-checked', 'false')
 
     await userEvent.click(toggle)
 
     expect(document.documentElement.dataset.theme).toBe('dark')
-    expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    expect(toggle).toHaveAttribute('aria-checked', 'true')
     expect(localStorage.getItem(THEME_KEY)).toBe('dark')
   })
 
   it('starts from the theme already applied before first paint', () => {
     document.documentElement.dataset.theme = 'dark'
     render(<ThemeToggle />)
-    expect(screen.getByRole('button', { name: 'Dark theme' })).toHaveAttribute(
-      'aria-pressed',
+    expect(screen.getByRole('switch', { name: 'Dark theme' })).toHaveAttribute(
+      'aria-checked',
       'true',
     )
   })

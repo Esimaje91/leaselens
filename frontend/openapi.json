@@ -17,6 +17,19 @@
             "title": "Stage",
             "type": "string"
           },
+          "stage_started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When this stage began (for a time-left estimate).",
+            "title": "Stage Started At"
+          },
           "total": {
             "description": "Steps in this stage.",
             "title": "Total",
@@ -96,7 +109,7 @@
                 "type": "null"
               }
             ],
-            "description": "Present once status is complete."
+            "description": "Complete once status is complete. While running, it may already hold the key terms (flags empty) while the clauses are being checked."
           },
           "started_at": {
             "format": "date-time",
@@ -148,6 +161,12 @@
             },
             "title": "Notices",
             "type": "array"
+          },
+          "read_whole_lease": {
+            "default": false,
+            "description": "True if the key terms came from one request that saw the whole lease (most leases); false if each term was looked up in the most relevant excerpts.",
+            "title": "Read Whole Lease",
+            "type": "boolean"
           },
           "usage": {
             "$ref": "#/components/schemas/AnalysisUsage"
@@ -1961,6 +1980,38 @@
         ]
       }
     },
+    "/api/v1/documents/sample": {
+      "post": {
+        "description": "The FTC's public sample rental agreement, stored like any upload. Adding it again returns\nthe same document (200).",
+        "operationId": "add_sample_document_api_v1_documents_sample_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentSummary"
+                }
+              }
+            },
+            "description": "The sample was already added."
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Add the bundled sample lease, to try LeaseLens without a lease of your own",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
     "/api/v1/documents/{document_id}": {
       "delete": {
         "operationId": "delete_document_api_v1_documents__document_id__delete",
@@ -2059,6 +2110,51 @@
       }
     },
     "/api/v1/documents/{document_id}/analysis": {
+      "delete": {
+        "description": "A running analysis stops before its next step (a request already sent to the model\nfinishes first, without being saved).",
+        "operationId": "stop_analysis_api_v1_documents__document_id__analysis_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No document with this id."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stop a running analysis, or remove the saved one",
+        "tags": [
+          "documents"
+        ]
+      },
       "get": {
         "operationId": "get_analysis_api_v1_documents__document_id__analysis_get",
         "parameters": [

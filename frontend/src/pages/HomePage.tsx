@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Link, useNavigate } from 'react-router'
 
 import { ApiError, api, type DocumentSummary } from '../api/client'
 import { ErrorMessage } from '../components/Layout'
@@ -21,21 +21,106 @@ export function HomePage() {
 
   useEffect(load, [load])
 
+  const errorMessage = error && <ErrorMessage message={error} onDismiss={() => setError(null)} />
+  if (documents === null && !error) {
+    return <p className="p-6 text-muted">Loading…</p>
+  }
+  if (!documents || documents.length === 0) {
+    return (
+      <Welcome>
+        <UploadBox onUploaded={load} onError={setError} />
+        {errorMessage}
+        <SampleButton onError={setError} prominent />
+      </Welcome>
+    )
+  }
   return (
     <div className="mx-auto max-w-4xl space-y-6 p-6">
       <UploadBox onUploaded={load} onError={setError} />
-      {error && <ErrorMessage message={error} onDismiss={() => setError(null)} />}
+      {errorMessage}
       <section>
         <h2 className="mb-3 text-xl font-bold">Your leases</h2>
-        {documents === null ? (
-          <p className="text-muted">Loading…</p>
-        ) : documents.length === 0 ? (
-          <p className="text-muted">No leases yet. Add one above to get started.</p>
-        ) : (
-          <DocumentTable documents={documents} onDeleted={load} onError={setError} />
-        )}
+        <DocumentTable documents={documents} onDeleted={load} onError={setError} />
       </section>
+      <SampleButton onError={setError} />
     </div>
+  )
+}
+
+const STEPS = [
+  { title: 'Upload your lease', detail: 'A PDF, as you received it.' },
+  {
+    title: 'Read the summary',
+    detail: 'Rent, deposit, ending the lease and more, plus deadlines and blanks to check.',
+  },
+  { title: 'Ask anything', detail: 'Answers quote the lease, so you can check every word.' },
+]
+
+/** The first visit: what LeaseLens does, that the lease stays here, and how to start. */
+function Welcome({ children }: { children: ReactNode }) {
+  return (
+    <div className="mx-auto max-w-3xl space-y-8 px-6 py-10">
+      <div className="space-y-3">
+        <h1 className="text-3xl font-bold tracking-tight">
+          Read your lease with someone beside you
+        </h1>
+        <p className="max-w-prose text-lg">
+          Upload your lease and get its key terms in plain English, the deadlines and blanks to
+          check, and answers to your questions, each one quoting the lease.
+        </p>
+        <p className="max-w-prose text-muted">
+          Your lease never leaves this computer: the AI runs here, not online.
+        </p>
+      </div>
+      <ol className="grid gap-6 sm:grid-cols-3">
+        {STEPS.map((step, i) => (
+          <li key={step.title} className="space-y-1">
+            <p className="font-bold">
+              <span className="tabular-nums">{i + 1}.</span> {step.title}
+            </p>
+            <p className="text-sm text-muted">{step.detail}</p>
+          </li>
+        ))}
+      </ol>
+      <div className="space-y-4">{children}</div>
+    </div>
+  )
+}
+
+/** Adds the bundled sample lease (the FTC's public sample) and opens it. */
+export function SampleButton({
+  onError,
+  prominent = false,
+}: {
+  onError: (message: string) => void
+  prominent?: boolean
+}) {
+  const navigate = useNavigate()
+  const [busy, setBusy] = useState(false)
+
+  async function open() {
+    setBusy(true)
+    try {
+      const document = await api.addSampleDocument()
+      void navigate(`/leases/${document.id}`)
+    } catch (e) {
+      onError(e instanceof ApiError ? e.message : 'Could not open the sample lease.')
+      setBusy(false)
+    }
+  }
+
+  return (
+    <p className={prominent ? 'text-center' : 'text-sm text-muted'}>
+      {prominent ? 'No lease to hand? ' : 'Want to show someone how it works? '}
+      <button
+        type="button"
+        onClick={() => void open()}
+        disabled={busy}
+        className="min-h-11 font-bold text-accent underline underline-offset-2 hover:text-accent-strong disabled:opacity-50"
+      >
+        {busy ? 'Opening the sample…' : 'Try it with a sample lease'}
+      </button>
+    </p>
   )
 }
 

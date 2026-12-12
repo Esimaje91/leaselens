@@ -46,6 +46,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/documents/sample": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add the bundled sample lease, to try LeaseLens without a lease of your own
+         * @description The FTC's public sample rental agreement, stored like any upload. Adding it again returns
+         *     the same document (200).
+         */
+        post: operations["add_sample_document_api_v1_documents_sample_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/documents/{document_id}": {
         parameters: {
             query?: never;
@@ -81,7 +102,12 @@ export interface paths {
          *     progress), returns it with 200 instead, unless refresh=true. A failed analysis is retried.
          */
         post: operations["start_analysis_api_v1_documents__document_id__analysis_post"];
-        delete?: never;
+        /**
+         * Stop a running analysis, or remove the saved one
+         * @description A running analysis stops before its next step (a request already sent to the model
+         *     finishes first, without being saved).
+         */
+        delete: operations["stop_analysis_api_v1_documents__document_id__analysis_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -312,6 +338,11 @@ export interface components {
              */
             stage: "key_terms" | "clauses";
             /**
+             * Stage Started At
+             * @description When this stage began (for a time-left estimate).
+             */
+            stage_started_at?: string | null;
+            /**
              * Total
              * @description Steps in this stage.
              */
@@ -345,7 +376,7 @@ export interface components {
              * @description Identifies the prompts and result format used.
              */
             prompt_version: string;
-            /** @description Present once status is complete. */
+            /** @description Complete once status is complete. While running, it may already hold the key terms (flags empty) while the clauses are being checked. */
             result: components["schemas"]["AnalysisResult"] | null;
             /**
              * Started At
@@ -366,6 +397,12 @@ export interface components {
             key_terms: components["schemas"]["KeyTerm"][];
             /** Notices */
             notices: string[];
+            /**
+             * Read Whole Lease
+             * @description True if the key terms came from one request that saw the whole lease (most leases); false if each term was looked up in the most relevant excerpts.
+             * @default false
+             */
+            read_whole_lease: boolean;
             usage: components["schemas"]["AnalysisUsage"];
         };
         /** AnalysisUsage */
@@ -1250,6 +1287,35 @@ export interface operations {
             };
         };
     };
+    add_sample_document_api_v1_documents_sample_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sample was already added. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentSummary"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentSummary"];
+                };
+            };
+        };
+    };
     get_document_api_v1_documents__document_id__get: {
         parameters: {
             query?: never;
@@ -1425,6 +1491,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    stop_analysis_api_v1_documents__document_id__analysis_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No document with this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

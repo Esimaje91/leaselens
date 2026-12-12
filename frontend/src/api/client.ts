@@ -119,6 +119,9 @@ export const api = {
     })
   },
 
+  /** Add the bundled sample lease (the FTC's public sample); adding it again returns the same one. */
+  addSampleDocument: () => request<DocumentSummary>('/documents/sample', { method: 'POST' }),
+
   getDocument: (id: string) => request<DocumentDetail>(`/documents/${id}`),
 
   deleteDocument: (id: string) => request<void>(`/documents/${id}`, { method: 'DELETE' }),
@@ -180,6 +183,9 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ feedback, note: note || null }),
     }),
+
+  /** Stop a running analysis (before its next step), or remove the saved one. */
+  stopAnalysis: (id: string) => request<void>(`/documents/${id}/analysis`, { method: 'DELETE' }),
 
   questionHistory: (id: string) => request<QuestionHistory>(`/documents/${id}/questions`),
 

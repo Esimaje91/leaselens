@@ -16,6 +16,7 @@ import { AnswerView } from '../components/AnswerView'
 import { AskPanel } from '../components/AskPanel'
 import { FlagCard, KeyTermCard, POLL_MS, SummaryPanel } from '../components/SummaryPanel'
 import { answerAsText } from '../lib/answers'
+import { HealthProvider } from '../lib/health'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -85,9 +86,12 @@ describe('AnswerView', () => {
       'The Tenant may keep one cat with written permission.',
     )
     await userEvent.click(chip)
-    expect(onShow).toHaveBeenCalledWith(CITE)
+    expect(onShow).toHaveBeenCalledWith(
+      CITE,
+      'Highlighted from your answer: source 1, clause 13, page 2',
+    )
 
-    await userEvent.click(screen.getByText('Sources (1)'))
+    await userEvent.click(screen.getByText(/Sources \(1\)/))
     const quote = screen.getByRole('button', { name: 'Show in the lease: Clause 13, page 2' })
     expect(quote).toHaveTextContent('The Tenant may keep one cat with written permission.')
   })
@@ -210,8 +214,11 @@ describe('AskPanel', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     render(<AskPanel documentId="doc-1" onShow={vi.fn()} />)
 
-    expect(await screen.findByRole('heading', { name: 'Earlier question?' })).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Clear history' }))
+    expect(await screen.findByText(/Earlier conversation/)).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Earlier question?' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Show' }))
+    expect(screen.getByRole('heading', { name: 'Earlier question?' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Clear saved questions' }))
 
     expect(clear).toHaveBeenCalledWith('doc-1')
     expect(screen.queryByRole('heading', { name: 'Earlier question?' })).not.toBeInTheDocument()
@@ -229,19 +236,19 @@ describe('AskPanel', () => {
     expect(screen.getByLabelText('Your question')).toHaveValue('')
     stream.send({ type: 'stage', stage: 'reading', pages: 14, context: 'whole_lease' })
     expect(screen.getByText('Reading the 14-page lease…')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Stop/ })).toBeInTheDocument()
 
     stream.send({ type: 'status', status: 'answered' })
     stream.send({ type: 'statement', statement: STATEMENT })
     expect(screen.getByText('The lease answers this.')).toBeInTheDocument()
     expect(screen.getByText(/Pets need written permission/)).toBeInTheDocument()
-    expect(screen.getByText('Writing the answer…')).toBeInTheDocument()
+    expect(screen.getByText('Checking the next sentence…')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Copy' })).not.toBeInTheDocument()
 
     await stream.finish(saved({ question: 'Can I have a cat?' }))
     expect(screen.getByText(/Ask the landlord/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Ask' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '↑ Ask' })).toBeInTheDocument()
   })
 
   it('stops an answer being written, and says it was not saved', async () => {
@@ -251,10 +258,10 @@ describe('AskPanel', () => {
     await userEvent.type(screen.getByLabelText('Your question'), 'Pets?{Enter}')
     stream.send({ type: 'statement', statement: STATEMENT })
 
-    await userEvent.click(screen.getByRole('button', { name: 'Stop' }))
+    await userEvent.click(screen.getByRole('button', { name: /Stop/ }))
 
     expect(stream.aborted()).toBe(true)
-    expect(await screen.findByText(/Stopped\. This answer is incomplete/)).toBeInTheDocument()
+    expect(await screen.findByText('You stopped this answer.')).toBeInTheDocument()
     expect(screen.getByText(/Pets need written permission/)).toBeInTheDocument() // what arrived stays
   })
 
@@ -281,14 +288,15 @@ describe('AskPanel', () => {
       )
     render(<AskPanel documentId="doc-1" onShow={vi.fn()} />)
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Not helpful' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Show' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Not helpful' }))
     expect(rate).toHaveBeenLastCalledWith('doc-1', 'q1', 'down', undefined)
     expect(screen.getByRole('button', { name: 'Not helpful' })).toHaveAttribute(
       'aria-pressed',
       'true',
     )
-    await userEvent.type(screen.getByLabelText('What was wrong? (optional)'), 'Wrong clause')
-    await userEvent.click(screen.getByRole('button', { name: 'Save note' }))
+    await userEvent.type(screen.getByLabelText('What was wrong? Optional'), 'Wrong clause')
+    await userEvent.click(screen.getByRole('button', { name: 'Send note' }))
 
     expect(rate).toHaveBeenLastCalledWith('doc-1', 'q1', 'down', 'Wrong clause')
   })
@@ -297,7 +305,7 @@ describe('AskPanel', () => {
     vi.spyOn(api, 'questionHistory').mockResolvedValue({ document_id: 'doc-1', items: [saved()] })
     const stream = scriptedStream()
     render(<AskPanel documentId="doc-1" onShow={vi.fn()} />)
-    await screen.findByRole('heading', { name: 'Earlier question?' })
+    await screen.findByText(/Earlier conversation/)
 
     await userEvent.type(screen.getByLabelText('Your question'), 'Can I have a cat?{Enter}')
     expect(stream.spy.mock.calls[0]?.[4]).toEqual([]) // saved history is not context
@@ -313,10 +321,10 @@ describe('AskPanel', () => {
     stream.send({ type: 'stage', stage: 'understanding' })
     expect(screen.getByText('Working out what your follow-up refers to…')).toBeInTheDocument()
     stream.send({ type: 'rewritten', question: 'Is there a fee for having a cat?' })
-    expect(screen.getByText('Is there a fee for having a cat?')).toBeInTheDocument()
+    expect(screen.getByText(/Answered as: “Is there a fee for having a cat\?”/)).toBeInTheDocument()
     await stream.finish(saved({ id: 'q3', question: 'Is there a fee?' }))
 
-    await userEvent.click(screen.getByRole('button', { name: 'New conversation' }))
+    await userEvent.click(screen.getByRole('button', { name: '+ New conversation' }))
     await userEvent.type(screen.getByLabelText('Your question'), 'Who fixes the boiler?{Enter}')
     expect(stream.spy.mock.calls[2]?.[4]).toEqual([])
   })
@@ -332,11 +340,14 @@ describe('AskPanel', () => {
     )
     render(<AskPanel documentId="doc-1" onShow={vi.fn()} />)
 
-    await userEvent.click(screen.getByRole('button', { name: 'Can I have a pet?' }))
+    await userEvent.click(screen.getByRole('button', { name: /Who pays for repairs\?/ }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Start the Ollama app')
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'LeaseLens couldn’t finish this answer.',
+    )
+    expect(screen.getByText(/Start the Ollama app.*kept here/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
-    expect(await screen.findAllByRole('heading', { name: 'Can I have a pet?' })).toHaveLength(2)
+    expect(await screen.findAllByRole('heading', { name: 'Who pays for repairs?' })).toHaveLength(2)
   })
 })
 
@@ -363,6 +374,7 @@ function analysis(status: Analysis['status'], terms: KeyTerm[] = []): Analysis {
         ? {
             key_terms: terms,
             flags: [],
+            read_whole_lease: true,
             notices: [],
             usage: { llm_calls: 2, prompt_tokens: 1, output_tokens: 1, seconds: 180 },
           }
@@ -379,7 +391,7 @@ describe('KeyTermCard', () => {
       </ol>,
     )
     expect(screen.getByRole('heading', { name: 'Rent' })).toBeInTheDocument()
-    expect(screen.getByText('Left blank in the form')).toBeInTheDocument()
+    expect(screen.getByText('Blank in the form')).toBeInTheDocument()
     expect(screen.getByText('The sentence it comes from')).toBeInTheDocument()
     expect(screen.getByText(/Check this: .*900/)).toBeInTheDocument()
   })
@@ -404,13 +416,14 @@ describe('FlagCard', () => {
     expect(screen.getByRole('heading', { name: 'Late rent fee' })).toBeInTheDocument()
     expect(screen.getByText('Deadline or charge')).toBeInTheDocument()
     expect(screen.getByText(/You could ask:/).closest('p')).toHaveTextContent(
-      'You could ask: Is there a grace period?',
+      'You could ask: “Is there a grace period?”',
     )
     const quote = screen.getByRole('button', { name: 'Show in the lease: Clause 13, page 2' })
     expect(quote).toHaveTextContent('a $25 late fee')
     await userEvent.click(quote)
     expect(onShow).toHaveBeenCalledWith(
       expect.objectContaining({ page_start: 2, start_offset: 10 }),
+      'Highlighted from your summary: Late rent fee, clause 13, page 2',
     )
   })
 })
@@ -418,12 +431,12 @@ describe('FlagCard', () => {
 describe('SummaryPanel', () => {
   it('says so when no deadlines or blanks were found', async () => {
     vi.spyOn(api, 'getAnalysis').mockResolvedValue(analysis('complete', [TERM]))
-    render(<SummaryPanel documentId="doc-1" onShow={vi.fn()} />)
+    render(<SummaryPanel documentId="doc-1" pageCount={2} onShow={vi.fn()} />)
 
     expect(
       await screen.findByRole('heading', { name: 'Deadlines and blanks to check' }),
     ).toBeInTheDocument()
-    expect(screen.getByText(/No deadlines, fees or empty blanks/)).toBeInTheDocument()
+    expect(screen.getByText(/No deadlines, charges or empty blanks/)).toBeInTheDocument()
   })
 
   it('starts an analysis, polls while it runs, then shows the key terms', async () => {
@@ -437,7 +450,7 @@ describe('SummaryPanel', () => {
       })
       .mockResolvedValueOnce(analysis('complete', [TERM]))
     const start = vi.spyOn(api, 'startAnalysis').mockResolvedValue(analysis('running'))
-    render(<SummaryPanel documentId="doc-1" onShow={vi.fn()} />)
+    render(<SummaryPanel documentId="doc-1" pageCount={2} onShow={vi.fn()} />)
 
     await userEvent.click(await screen.findByRole('button', { name: 'Summarise this lease' }))
     expect(start).toHaveBeenCalledWith('doc-1', false)
@@ -453,16 +466,144 @@ describe('SummaryPanel', () => {
 
     expect(await screen.findByRole('heading', { name: 'Rent' })).toBeInTheDocument()
     expect(get).toHaveBeenCalledTimes(3)
-    expect(screen.getByText(/Summarised by qwen3.5:9b/)).toBeInTheDocument()
+    expect(screen.getByText(/by qwen3\.5:9b/)).toBeInTheDocument()
   })
 
   it('explains a failed analysis and offers to try again', async () => {
     vi.spyOn(api, 'getAnalysis').mockResolvedValue(analysis('failed'))
     const start = vi.spyOn(api, 'startAnalysis').mockResolvedValue(analysis('running'))
-    render(<SummaryPanel documentId="doc-1" onShow={vi.fn()} />)
+    render(<SummaryPanel documentId="doc-1" pageCount={2} onShow={vi.fn()} />)
 
     expect(await screen.findByRole('alert')).toHaveTextContent('did not answer in time')
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(start).toHaveBeenCalled()
+  })
+})
+
+describe('Summary at a glance', () => {
+  const ABSENT: KeyTerm = {
+    key: 'insurance',
+    label: "Renter's insurance",
+    status: 'not_in_lease',
+    summary: 'The lease does not mention it.',
+    citations: [],
+    notices: [],
+  }
+  const FLAG: ReviewFlag = {
+    category: 'blank_or_incomplete',
+    topic: 'Pet deposit',
+    quote: 'a pet deposit of $____',
+    question_to_ask: 'How much is it?',
+    citations: [CITE],
+  }
+
+  it('counts terms by status, links to the things to check, and opens every sentence', async () => {
+    const done = analysis('complete', [TERM, ABSENT])
+    done.result!.flags = [FLAG]
+    vi.spyOn(api, 'getAnalysis').mockResolvedValue(done)
+    render(<SummaryPanel documentId="doc-1" pageCount={14} onShow={vi.fn()} />)
+
+    const tiles = await screen.findByRole('list', { name: 'Key terms by status' })
+    expect(tiles).toHaveTextContent('0Stated1Blank in the form0Unclear1Not in the lease')
+    expect(
+      screen.getByRole('button', { name: /1 thing to check before you sign/ }),
+    ).toHaveTextContent('0 deadlines or charges and 1 blank')
+    expect(screen.getByText(/from all 14 pages/)).toBeInTheDocument()
+    expect(
+      screen.getByText(/No sentence to show\. LeaseLens checked all 14 pages\./),
+    ).toBeInTheDocument()
+
+    const details = document
+      .querySelector('#terms-heading')!
+      .closest('section')!
+      .querySelector('details')!
+    expect(details.open).toBe(false)
+    await userEvent.click(screen.getByRole('button', { name: 'Show all sentences' }))
+    expect(
+      document.querySelector('#terms-heading')!.closest('section')!.querySelector('details')!.open,
+    ).toBe(true)
+  })
+
+  it('shows the key terms while the clauses are still checked, and can stop', async () => {
+    const running = analysis('running')
+    running.progress = {
+      stage: 'clauses',
+      done: 2,
+      total: 6,
+      stage_started_at: new Date(Date.now() - 60_000).toISOString(),
+    }
+    running.result = {
+      key_terms: [TERM],
+      flags: [],
+      read_whole_lease: true,
+      notices: [],
+      usage: { llm_calls: 0, prompt_tokens: 0, output_tokens: 0, seconds: 0 },
+    }
+    vi.spyOn(api, 'getAnalysis').mockResolvedValue(running)
+    const stop = vi.spyOn(api, 'stopAnalysis').mockResolvedValue(undefined)
+    render(<SummaryPanel documentId="doc-1" pageCount={14} onShow={vi.fn()} />)
+
+    expect(await screen.findByText('Checking the clauses (group 3 of 6)…')).toBeInTheDocument()
+    expect(screen.getByText(/About 2 minutes left, roughly\./)).toBeInTheDocument() // 30 s a group
+    expect(screen.getByRole('heading', { name: 'Rent' })).toBeInTheDocument() // already readable
+    expect(screen.getByText('These appear once all clauses are checked.')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Stop' }))
+
+    expect(stop).toHaveBeenCalledWith('doc-1')
+    expect(await screen.findByRole('button', { name: 'Summarise this lease' })).toBeInTheDocument()
+  })
+})
+
+describe('Ask: health, sources and changing a reading', () => {
+  it('pauses asking while the local AI is down', async () => {
+    vi.spyOn(api, 'questionHistory').mockResolvedValue(NO_HISTORY)
+    vi.spyOn(api, 'readiness').mockResolvedValue({
+      status: 'degraded',
+      database: 'ok',
+      llm: { status: 'unavailable', model: 'm', detail: 'Open the Ollama app.' },
+      embeddings: { status: 'disabled', model: null, detail: null },
+    })
+    render(
+      <HealthProvider>
+        <AskPanel documentId="doc-1" onShow={vi.fn()} />
+      </HealthProvider>,
+    )
+
+    await vi.waitFor(() =>
+      expect(screen.getByLabelText('Your question')).toHaveAttribute(
+        'placeholder',
+        'Asking is paused until the local AI is running',
+      ),
+    )
+    expect(screen.getByLabelText('Your question')).toBeDisabled()
+    expect(screen.getByText('Start the local AI to ask questions.')).toBeInTheDocument()
+  })
+
+  it('highlights the latest source as it arrives, and lets a reading be changed', async () => {
+    vi.spyOn(api, 'questionHistory').mockResolvedValue(NO_HISTORY)
+    const stream = scriptedStream()
+    const onShow = vi.fn()
+    render(<AskPanel documentId="doc-1" pageCount={14} onShow={onShow} />)
+    await userEvent.type(screen.getByLabelText('Your question'), 'and the cat?{Enter}')
+
+    stream.send({ type: 'rewritten', question: 'Can I keep a cat?' })
+    stream.send({ type: 'status', status: 'answered' })
+    stream.send({ type: 'statement', statement: STATEMENT })
+
+    expect(onShow).toHaveBeenLastCalledWith(CITE, 'Latest source in the answer, clause 13, page 2')
+    expect(screen.getByText(/Read the 14-page lease in \d+ s/)).toBeInTheDocument()
+    await stream.finish(
+      saved({
+        id: 'q9',
+        question: 'and the cat?',
+        answer: answer({ asked_as: 'Can I keep a cat?' }),
+      }),
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'Change' }))
+    expect(screen.getByLabelText('Your question')).toHaveValue('Can I keep a cat?')
+    await userEvent.type(screen.getByLabelText('Your question'), '{Enter}')
+    expect(stream.spy.mock.calls[1]?.[4]).toEqual([]) // asked on its own, not as a follow-up
   })
 })

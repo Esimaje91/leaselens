@@ -33,6 +33,7 @@ from leaselens.qa.grounding import GroundedStatement
 from leaselens.qa.prompts import QA_PROMPT_VERSION
 from leaselens.qa.rewrite import Exchange
 from leaselens.qa.sources import ChunkLike
+from leaselens.samples import SAMPLE_FILENAME, sample_lease
 from leaselens.schemas.analysis import AnalysisResponse
 from leaselens.schemas.documents import (
     ChunkList,
@@ -131,6 +132,28 @@ def upload_document(
     data = read_upload(file, limits.max_bytes)
     result = service.ingest(data, filename=safe_display_name(file.filename), limits=limits)
 
+    if not result.created:
+        response.status_code = status.HTTP_200_OK
+    response.headers["Location"] = str(
+        request.url_for("get_document", document_id=result.document.id).path
+    )
+    status_by_id = service.embedding_statuses([result.document.id])
+    return _to_summary(result.document, status_by_id[result.document.id])
+
+
+@router.post(
+    "/sample",
+    response_model=DocumentSummary,
+    status_code=status.HTTP_201_CREATED,
+    responses={200: {"model": DocumentSummary, "description": "The sample was already added."}},
+    summary="Add the bundled sample lease, to try LeaseLens without a lease of your own",
+)
+def add_sample_document(
+    request: Request, response: Response, settings: SettingsDep, service: DocumentServiceDep
+) -> DocumentSummary:
+    """The FTC's public sample rental agreement, stored like any upload. Adding it again returns
+    the same document (200)."""
+    result = service.ingest(sample_lease(), filename=SAMPLE_FILENAME, limits=_limits(settings))
     if not result.created:
         response.status_code = status.HTTP_200_OK
     response.headers["Location"] = str(
@@ -338,6 +361,18 @@ def rate_answer(
     """Stored locally with the answer, to find answers worth adding to the evaluation set
     (``python -m leaselens.evals feedback export``). A note is kept only with a thumbs-down."""
     return _saved(history.rate(document_id, question_id, request.feedback, request.note))
+
+
+@router.delete(
+    "/{document_id}/analysis",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=_NOT_FOUND,
+    summary="Stop a running analysis, or remove the saved one",
+)
+def stop_analysis(document_id: uuid.UUID, service: AnalysisServiceDep) -> None:
+    """A running analysis stops before its next step (a request already sent to the model
+    finishes first, without being saved)."""
+    service.stop(document_id)
 
 
 @router.post(

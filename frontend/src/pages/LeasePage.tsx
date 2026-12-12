@@ -6,6 +6,7 @@ import { AskPanel } from '../components/AskPanel'
 import { ErrorMessage } from '../components/Layout'
 import { PdfViewer, type PageHighlight } from '../components/PdfViewer'
 import { SummaryPanel } from '../components/SummaryPanel'
+import { ClauseList } from '../components/ClauseList'
 import type { TextSpan } from '../lib/citations'
 import { highlightSpan } from '../lib/highlight'
 import { useTitle } from '../lib/useTitle'
@@ -22,6 +23,8 @@ export function LeasePage() {
   const [document, setDocument] = useState<DocumentDetail | null>(null)
   const [chunks, setChunks] = useState<Chunk[]>([])
   const [highlights, setHighlights] = useState<PageHighlight[]>([])
+  const [highlightLabel, setHighlightLabel] = useState<string | null>(null)
+  const [pageInView, setPageInView] = useState(1)
   const [error, setError] = useState<string | null>(null)
   const [tab, setTab] = useState<TabId>('summary')
   const questionBox = useRef<HTMLTextAreaElement>(null)
@@ -55,9 +58,10 @@ export function LeasePage() {
     [document],
   )
 
-  async function show(span: TextSpan) {
+  async function show(span: TextSpan, label: string) {
     try {
       setHighlights(await highlightSpan(id, span, pageLengths))
+      setHighlightLabel(label)
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Could not show that passage in the lease.')
     }
@@ -76,22 +80,35 @@ export function LeasePage() {
   if (!document) {
     return <p className="p-6 text-muted">Loading…</p>
   }
+  const onShow = (span: TextSpan, label: string) => void show(span, label)
+  const clauseCount = chunks.filter((c) => c.kind !== 'preamble' && c.part === 1).length
   return (
     <div className="grid h-full grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <section className="min-h-0" aria-label="Lease PDF">
-        <PdfViewer url={api.fileUrl(id)} highlights={highlights} />
+        <PdfViewer
+          url={api.fileUrl(id)}
+          highlights={highlights}
+          label={highlightLabel}
+          onClear={() => {
+            setHighlights([])
+            setHighlightLabel(null)
+          }}
+          onPageInView={setPageInView}
+          leading={
+            <>
+              <Link to="/" className="shrink-0 font-bold hover:text-accent">
+                ← All leases
+              </Link>
+              <span aria-hidden className="h-5 w-px bg-line" />
+              <h1 className="truncate text-sm text-muted" title={document.filename}>
+                {document.filename}
+              </h1>
+            </>
+          }
+        />
       </section>
-      <aside className="flex min-h-0 flex-col bg-bg shadow-[-1px_0_0_var(--color-line)]">
-        <div className="px-5 pt-4">
-          <Link to="/" className="text-sm text-muted hover:text-accent">
-            ← Your leases
-          </Link>
-          <h1 className="mt-1 truncate text-xl font-bold" title={document.filename}>
-            {document.filename}
-          </h1>
-          <p className="text-sm text-muted">{document.page_count} pages</p>
-        </div>
-        <Tabs current={tab} onChange={setTab} />
+      <aside className="flex min-h-0 flex-col bg-surface shadow-[-1px_0_0_var(--color-line)]">
+        <Tabs current={tab} onChange={setTab} clauseCount={clauseCount} />
         {error && (
           <div className="px-5 pt-3">
             <ErrorMessage message={error} onDismiss={() => setError(null)} />
@@ -106,14 +123,27 @@ export function LeasePage() {
             id={`panel-${panel}`}
             aria-labelledby={`tab-${panel}`}
             hidden={tab !== panel}
-            className="min-h-0 flex-1 overflow-y-auto bg-surface"
+            className="min-h-0 flex-1 overflow-y-auto bg-bg"
           >
-            {panel === 'summary' && <SummaryPanel documentId={id} onShow={(s) => void show(s)} />}
+            {panel === 'summary' && (
+              <SummaryPanel documentId={id} pageCount={document.page_count} onShow={onShow} />
+            )}
             {panel === 'ask' && (
-              <AskPanel documentId={id} onShow={(s) => void show(s)} inputRef={questionBox} />
+              <AskPanel
+                documentId={id}
+                pageCount={document.page_count}
+                onShow={onShow}
+                inputRef={questionBox}
+              />
             )}
             {panel === 'clauses' && (
-              <ClauseOutline chunks={chunks} onSelect={(c) => void show(c)} />
+              <ClauseList
+                documentId={id}
+                chunks={chunks}
+                pageInView={pageInView}
+                active={tab === 'clauses'}
+                onShow={onShow}
+              />
             )}
           </div>
         ))}
@@ -123,7 +153,15 @@ export function LeasePage() {
 }
 
 /** A tab list with arrow-key navigation, per the WAI-ARIA tabs pattern. */
-function Tabs({ current, onChange }: { current: TabId; onChange: (id: TabId) => void }) {
+function Tabs({
+  current,
+  onChange,
+  clauseCount,
+}: {
+  current: TabId
+  onChange: (id: TabId) => void
+  clauseCount: number
+}) {
   const refs = useRef<Record<string, HTMLButtonElement | null>>({})
   function onKey(e: KeyboardEvent) {
     const index = TABS.findIndex((t) => t.id === current)
@@ -136,7 +174,12 @@ function Tabs({ current, onChange }: { current: TabId; onChange: (id: TabId) => 
     }
   }
   return (
-    <div role="tablist" aria-label="Lease tools" className="mt-3 flex gap-1 px-4" onKeyDown={onKey}>
+    <div
+      role="tablist"
+      aria-label="Lease tools"
+      className="flex gap-1 px-3 shadow-[0_1px_0_var(--color-line)]"
+      onKeyDown={onKey}
+    >
       {TABS.map((t) => {
         const selected = t.id === current
         return (
@@ -151,62 +194,21 @@ function Tabs({ current, onChange }: { current: TabId; onChange: (id: TabId) => 
             aria-controls={`panel-${t.id}`}
             tabIndex={selected ? 0 : -1}
             onClick={() => onChange(t.id)}
-            className={`min-h-11 rounded-t-[var(--radius-sm)] px-4 font-bold transition-colors duration-150 ${
+            className={`min-h-11 px-3 transition-colors duration-150 ${
               selected
-                ? 'bg-surface text-ink shadow-[inset_0_-3px_0_var(--color-accent)]'
+                ? 'font-bold text-ink shadow-[inset_0_-3px_0_var(--color-accent)]'
                 : 'text-muted hover:text-ink'
             }`}
           >
             {t.label}
+            {t.id === 'clauses' && clauseCount > 0 && (
+              <span className="ml-1.5 text-sm font-normal text-muted tabular-nums">
+                {clauseCount}
+              </span>
+            )}
           </button>
         )
       })}
     </div>
   )
-}
-
-/** The lease's clauses in reading order; selecting one highlights it in the PDF. */
-export function ClauseOutline({
-  chunks,
-  onSelect,
-}: {
-  chunks: Chunk[]
-  onSelect: (chunk: Chunk) => void
-}) {
-  return (
-    <nav aria-label="Clauses" className="px-3 py-3">
-      <ul className="space-y-0.5">
-        {chunks.map((c) => (
-          <li key={c.index}>
-            <button
-              type="button"
-              onClick={() => onSelect(c)}
-              aria-label={clauseLabel(c)}
-              className="min-h-11 w-full rounded-[var(--radius-sm)] px-3 py-2 text-left transition-colors duration-150 hover:bg-bg"
-            >
-              <span className="font-bold">
-                {c.kind === 'preamble' ? 'Opening text' : `Clause ${c.section_number ?? ''}`}
-              </span>
-              {c.section_title && <span className="font-lease"> {c.section_title}</span>}
-              <span className="block text-sm text-muted">
-                {c.page_start === c.page_end
-                  ? `Page ${c.page_start}`
-                  : `Pages ${c.page_start} to ${c.page_end}`}
-                {c.part_count > 1 && `, part ${c.part} of ${c.part_count}`}
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </nav>
-  )
-}
-
-function clauseLabel(c: Chunk): string {
-  const name = c.kind === 'preamble' ? 'Opening text' : `Clause ${c.section_number ?? ''}`
-  const title = c.section_title ? `, ${c.section_title}` : ''
-  const part = c.part_count > 1 ? `, part ${c.part} of ${c.part_count}` : ''
-  const pages =
-    c.page_end !== c.page_start ? `pages ${c.page_start} to ${c.page_end}` : `page ${c.page_start}`
-  return `${name}${title}${part}, ${pages}`
 }

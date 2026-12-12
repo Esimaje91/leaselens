@@ -31,6 +31,7 @@ answer grounded in cited evidence.
 | 6 | React frontend | ✅ |
 | 7 | Deployment and observability | ✅ (local packaging; public hosting deferred) |
 | 8 | Answering experience: streaming, follow-ups, citation chips, ratings, dark theme | ✅ |
+| 9 | UI refresh from the UX Pilot designs (ADR 0015) | ✅ |
 
 ## Tech stack
 
@@ -89,6 +90,7 @@ Vite forwards `/api` calls to the backend on port 8000, so both must be running.
 | `GET` | `/api/v1/health` | Liveness: is the process up? |
 | `GET` | `/api/v1/health/ready` | Readiness: is the database reachable? (503 if not) |
 | `POST` | `/api/v1/documents` | Upload and store a lease PDF (multipart field `file`). 201 when created; 200 with the existing document if the identical file was already uploaded. |
+| `POST` | `/api/v1/documents/sample` | Add the bundled sample lease (the FTC's public sample rental agreement), to try LeaseLens without a lease of your own. Adding it again returns the same document |
 | `GET` | `/api/v1/documents` | List stored documents, newest first (`limit`, `offset`) |
 | `GET` | `/api/v1/documents/{id}` | A stored document with the text of every page |
 | `GET` | `/api/v1/documents/{id}/file` | The original PDF (for the viewer) |
@@ -100,7 +102,8 @@ Vite forwards `/api` calls to the backend on port 8000, so both must be running.
 | `GET` / `DELETE` | `/api/v1/documents/{id}/questions` | The saved questions and answers for the lease; clear them |
 | `PUT` | `/api/v1/documents/{id}/questions/{qid}/feedback` | Rate a saved answer (`{"feedback": "up" \| "down" \| null, "note": "..."}`), stored locally |
 | `POST` | `/api/v1/documents/{id}/analysis` | Analyse the lease in the background (202): 13 key terms with citations and status (`stated` / `blank_in_form` / `not_in_lease` / `unclear`), plus clauses worth a closer look. Returns the saved result (200) if there is one; `?refresh=true` re-runs |
-| `GET` | `/api/v1/documents/{id}/analysis` | The analysis status (`running` / `complete` / `failed`), its current step while running, and the result |
+| `GET` | `/api/v1/documents/{id}/analysis` | The analysis status (`running` / `complete` / `failed`), its current step while running (the key terms are readable before the clauses are checked), and the result |
+| `DELETE` | `/api/v1/documents/{id}/analysis` | Stop a running analysis (before its next step), or remove the saved one |
 | `POST` | `/api/v1/documents/{id}/embeddings` | Embed the chunks that have no embedding yet (for documents uploaded before embeddings were enabled, or after changing the model). Safe to repeat |
 | `DELETE` | `/api/v1/documents/{id}` | Delete a document and its stored PDF |
 | `POST` | `/api/v1/documents/extract` | Extract text without storing anything |

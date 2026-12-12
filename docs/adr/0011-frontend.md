@@ -112,3 +112,17 @@ Everything so far is reachable only through the API. Phase 6 adds the screens a 
 - Highlight coordinates assume the page's crop box starts at (0, 0) and the page isn't rotated, which
   holds for the fixtures. Rotated or offset pages would misalign (backlog).
 - No authentication (backlog item 3), and the app is for local use only until Phase 7.
+
+## Addendum (2026-12-12): the first visit
+
+With no leases stored, the home page is a short welcome instead of an empty list: what LeaseLens
+does in one sentence, that the lease never leaves the computer, three steps (upload, read the
+summary, ask), the upload box, and "Try it with a sample lease". The sample is the FTC's public
+sample rental agreement, bundled with the backend (`leaselens/samples`) and added through
+`POST /documents/sample`, the normal ingestion path (adding it twice reuses the document). It
+lets someone see the app work, for a demo or before trusting it with their own lease.
+
+Deliberately not a SaaS landing page: there are no accounts, prices or hosted service, so a hero,
+feature grid and sign-up call would promise something that doesn't exist, and would put
+marketing between the user and their lease. Returning users keep the compact upload box and list.
+

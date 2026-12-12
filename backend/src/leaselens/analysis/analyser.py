@@ -21,6 +21,7 @@ import time
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 
 from pydantic import BaseModel, Field, create_model
 
@@ -110,24 +111,39 @@ class LeaseAnalyser:
         chunks: Sequence[Chunk],
         page_texts: Mapping[int, str],
         progress: Callable[[AnalysisProgress], None] | None = None,
+        key_terms_ready: Callable[[list[KeyTerm], bool], None] | None = None,
     ) -> AnalysisResult:
         """Raises LLMUnavailableError if the model can't be reached (nothing partial is kept).
-        ``progress`` is told when each step starts (for the interface)."""
+        ``progress`` is told when each step starts; ``key_terms_ready`` gets the key terms (and
+        whether the whole lease was read) as soon as they exist, before the clauses are checked.
+        Either callback may raise to stop the analysis."""
         report = progress or (lambda _: None)
         started = time.perf_counter()
         tally = _Tally()
-        report(AnalysisProgress(stage="key_terms", done=0, total=1))
+        report(AnalysisProgress(stage="key_terms", done=0, total=1, stage_started_at=_now()))
         key_terms = self._whole_lease_terms(chunks, page_texts, tally)
+        read_whole_lease = key_terms is not None
         if key_terms is None:
             key_terms = [self._key_term(document_id, spec, page_texts, tally) for spec in FIELDS]
+        if key_terms_ready:
+            key_terms_ready(key_terms, read_whole_lease)
         batches = _batches(chunks)
         flags = []
+        clauses_started = _now()
         for done, batch in enumerate(batches):
-            report(AnalysisProgress(stage="clauses", done=done, total=len(batches)))
+            report(
+                AnalysisProgress(
+                    stage="clauses",
+                    done=done,
+                    total=len(batches),
+                    stage_started_at=clauses_started,
+                )
+            )
             flags += self._review(build_sources(batch, page_texts), tally)
         return AnalysisResult(
             key_terms=key_terms,
             flags=flags,
+            read_whole_lease=read_whole_lease,
             notices=tally.notices,
             usage=AnalysisUsage(
                 llm_calls=tally.calls,
@@ -228,6 +244,10 @@ class LeaseAnalyser:
         response = self._chat_model.complete_json(system=system, user=user, schema=schema)
         tally.add(response.usage)
         return response
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
 
 
 # --- Validation (pure functions, unit-tested) ----------------------------------------------------

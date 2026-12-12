@@ -124,3 +124,14 @@ def test_unexpected_error_returns_generic_500(
 
     _assert_error(response, 500, "internal_error")
     assert "internal detail" not in response.text
+
+
+def test_the_sample_lease_is_added_once(client: TestClient) -> None:
+    first = client.post("/api/v1/documents/sample")
+    again = client.post("/api/v1/documents/sample")
+
+    assert first.status_code == 201
+    assert again.status_code == 200
+    assert again.json()["id"] == first.json()["id"]
+    assert first.json()["filename"] == "Sample lease (FTC).pdf"
+    assert first.json()["page_count"] >= 2

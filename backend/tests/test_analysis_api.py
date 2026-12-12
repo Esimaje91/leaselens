@@ -17,6 +17,7 @@ from fakes import AnalysisChatModel, FailingChatModel
 from leaselens.analysis.prompts import ANALYSIS_PROMPT_VERSION
 from leaselens.analysis.schema import AnalysisProgress
 from leaselens.core.config import Settings
+from leaselens.db.models import LeaseAnalysis
 from leaselens.llm.base import ChatModel
 from leaselens.main import create_app
 from leaselens.retrieval.embeddings import HashingEmbedder
@@ -229,3 +230,62 @@ def test_progress_is_recorded_while_running_and_cleared_at_the_end(
     assert steps == [("key_terms", 0, 1), ("clauses", 0, 1)]
     assert body["status"] == "complete"
     assert body["progress"] is None
+
+
+def test_key_terms_are_saved_before_the_clauses_are_checked(
+    make_client: MakeClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[tuple[int, bool]] = []
+    record = AnalysisRunner._record_key_terms
+
+    def spy(self: AnalysisRunner, analysis_id: uuid.UUID, terms: Any, whole: bool) -> None:
+        record(self, analysis_id, terms, whole)
+        with self._session_factory() as session:  # what a reader would see now
+            row = session.get(LeaseAnalysis, analysis_id)
+            assert row is not None
+            assert row.status == "running"
+            assert row.result is not None
+            seen.append((len(row.result["key_terms"]), row.result["read_whole_lease"]))
+
+    monkeypatch.setattr(AnalysisRunner, "_record_key_terms", spy)
+    client = make_client(AnalysisChatModel())
+    document_id = _upload(client)
+
+    client.post(f"{URL}/{document_id}/analysis")
+
+    assert seen == [(13, True)]
+    assert client.get(f"{URL}/{document_id}/analysis").json()["result"]["read_whole_lease"]
+
+
+def test_a_running_analysis_can_be_stopped(make_client: MakeClient) -> None:
+    class StoppedMidway(AnalysisChatModel):
+        """The user presses Stop while the key terms are being read."""
+
+        def complete_json(self, *, system: str, user: str, schema: Any) -> Any:
+            runner = app.state.analysis_runner
+            for analysis_id in list(runner._active):
+                runner.stop(analysis_id)
+            return super().complete_json(system=system, user=user, schema=schema)
+
+    model = StoppedMidway()
+    client = make_client(model)
+    app: Any = client.app
+    document_id = _upload(client)
+
+    client.post(f"{URL}/{document_id}/analysis")
+
+    assert len(model.prompts) == 1  # the clauses were never checked
+    assert client.get(f"{URL}/{document_id}/analysis").status_code == 404
+
+
+def test_stop_removes_a_saved_analysis(make_client: MakeClient) -> None:
+    client = make_client(AnalysisChatModel())
+    document_id = _upload(client)
+    client.post(f"{URL}/{document_id}/analysis")
+
+    removed = client.delete(f"{URL}/{document_id}/analysis")
+
+    assert removed.status_code == 204
+    assert client.get(f"{URL}/{document_id}/analysis").status_code == 404
+    missing = "00000000-0000-0000-0000-000000000000"
+    assert client.delete(f"{URL}/{missing}/analysis").status_code == 404

@@ -43,14 +43,24 @@ export function ThemeToggle() {
     }
   }
 
+  const dark = theme === 'dark'
   return (
     <button
       type="button"
+      role="switch"
+      aria-checked={dark}
       onClick={toggle}
-      aria-pressed={theme === 'dark'}
-      className="min-h-11 rounded-[var(--radius-sm)] px-3 text-sm text-muted transition-colors duration-150 hover:text-accent"
+      className="flex min-h-11 items-center gap-2 text-sm text-muted transition-colors duration-150 hover:text-ink"
     >
       Dark theme
+      <span
+        aria-hidden
+        className={`relative inline-block h-6 w-10 rounded-full transition-colors duration-200 ${dark ? 'bg-accent' : 'bg-field'}`}
+      >
+        <span
+          className={`absolute top-1 left-1 size-4 rounded-full bg-surface transition-transform duration-200 ${dark ? 'translate-x-4' : ''}`}
+        />
+      </span>
     </button>
   )
 }

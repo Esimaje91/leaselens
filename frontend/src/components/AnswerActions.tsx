@@ -56,6 +56,7 @@ export function AnswerActions({
         <button type="button" className={action} onClick={onAskAgain} disabled={!canAskAgain}>
           Ask again
         </button>
+        <span className="flex-1" />
         {onRate && (
           <>
             <button
@@ -86,7 +87,7 @@ export function AnswerActions({
           }}
         >
           <label className="block text-sm font-bold" htmlFor={noteId}>
-            What was wrong? (optional)
+            What was wrong? <span className="font-normal text-muted">Optional</span>
           </label>
           <textarea
             id={noteId}
@@ -96,15 +97,16 @@ export function AnswerActions({
             onChange={(e) => setNote(e.target.value)}
             className="w-full rounded-[var(--radius-sm)] border border-field bg-surface px-3 py-2"
           />
-          <div className="flex gap-2">
+          <div className="flex items-center gap-2">
+            <p className="flex-1 text-xs text-muted">Notes stay on this computer.</p>
+            <button type="button" className={action} onClick={() => setNoteOpen(false)}>
+              Skip
+            </button>
             <button
               type="submit"
               className="min-h-11 rounded-[var(--radius-sm)] border border-field px-3 text-sm font-bold hover:border-accent hover:text-accent"
             >
-              Save note
-            </button>
-            <button type="button" className={action} onClick={() => setNoteOpen(false)}>
-              Skip
+              Send note
             </button>
           </div>
         </form>

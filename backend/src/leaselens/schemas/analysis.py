@@ -21,5 +21,8 @@ class AnalysisResponse(BaseModel):
         default=None, description="While running: the current step. Null otherwise."
     )
     error: str | None = Field(description="Why it failed; null unless status is failed.")
-    result: AnalysisResult | None = Field(description="Present once status is complete.")
+    result: AnalysisResult | None = Field(
+        description="Complete once status is complete. While running, it may already hold the "
+        "key terms (flags empty) while the clauses are being checked."
+    )
     disclaimer: str = DISCLAIMER

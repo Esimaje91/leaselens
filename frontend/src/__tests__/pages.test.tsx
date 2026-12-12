@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
@@ -10,8 +11,19 @@ import { LeasePage } from '../pages/LeasePage'
 
 // pdf.js needs a real browser canvas; the viewer is replaced by a probe that shows its props.
 vi.mock('../components/PdfViewer', () => ({
-  PdfViewer: ({ url, highlights }: { url: string; highlights: PageHighlight[] }) => (
-    <div data-testid="pdf" data-url={url}>
+  PdfViewer: ({
+    url,
+    highlights,
+    label,
+    leading,
+  }: {
+    url: string
+    highlights: PageHighlight[]
+    label: string | null
+    leading: ReactNode
+  }) => (
+    <div data-testid="pdf" data-url={url} data-label={label ?? ''}>
+      {leading}
       {JSON.stringify(highlights)}
     </div>
   ),
@@ -75,6 +87,8 @@ describe('HomePage', () => {
     const link = await screen.findByRole('link', { name: 'hud-lease.pdf' })
     expect(link).toHaveAttribute('href', '/leases/doc-1')
     expect(screen.getByText(/2 pages/)).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /someone beside you/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Try it with a sample lease' })).toBeInTheDocument()
   })
 
   it('deletes a lease after confirmation and reloads the list', async () => {
@@ -88,8 +102,28 @@ describe('HomePage', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Delete' }))
 
     expect(remove).toHaveBeenCalledWith('doc-1')
-    expect(await screen.findByText(/No leases yet/)).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: 'Read your lease with someone beside you' }),
+    ).toBeInTheDocument() // with no leases left, the welcome screen
     expect(list).toHaveBeenCalledTimes(2)
+  })
+
+  it('welcomes a first visit and opens the sample lease on request', async () => {
+    vi.spyOn(api, 'listDocuments').mockResolvedValue({ items: [], total: 0, limit: 100, offset: 0 })
+    const sample = vi.spyOn(api, 'addSampleDocument').mockResolvedValue(DOC)
+    const getDocument = vi.spyOn(api, 'getDocument').mockReturnValue(new Promise(() => {}))
+    vi.spyOn(api, 'listChunks').mockReturnValue(new Promise(() => {}))
+    renderAt('/')
+
+    expect(
+      await screen.findByRole('heading', { name: 'Read your lease with someone beside you' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/never leaves this computer/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Choose a PDF' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Try it with a sample lease' }))
+
+    expect(sample).toHaveBeenCalled()
+    expect(getDocument).toHaveBeenCalledWith('doc-1') // now on the sample's lease page
   })
 
   it('shows the server error message when the list fails', async () => {
@@ -171,10 +205,10 @@ describe('LeasePage', () => {
       'data-url',
       '/api/v1/documents/doc-1/file',
     )
-    await userEvent.click(screen.getByRole('tab', { name: 'Clauses' }))
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Clause 7, Security Deposit, pages 1 to 2' }),
-    )
+    expect(screen.getByRole('link', { name: '← All leases' })).toHaveAttribute('href', '/')
+    await userEvent.click(screen.getByRole('tab', { name: /^Clauses/ }))
+    expect(screen.getByRole('heading', { name: 'Clauses in this lease' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /Security Deposit/ }))
 
     expect(highlight).toHaveBeenCalledWith('doc-1', 1, 40, 100)
     expect(highlight).toHaveBeenCalledWith('doc-1', 2, 0, 20)
@@ -186,6 +220,43 @@ describe('LeasePage', () => {
         ]),
       ),
     )
+    expect(screen.getByTestId('pdf')).toHaveAttribute(
+      'data-label',
+      'Jumped to: clause 7, Security Deposit, pages 1–2',
+    )
+  })
+
+  it('filters clauses and marks blanks and the clause in view', async () => {
+    vi.spyOn(api, 'getDocument').mockResolvedValue({ ...DOC, pages: [] })
+    vi.spyOn(api, 'listChunks').mockResolvedValue({
+      document_id: 'doc-1',
+      chunker_version: 'clause-v1',
+      items: [
+        { ...CHUNK, page_end: 1 },
+        {
+          ...CHUNK,
+          index: 2,
+          section_number: '8',
+          section_title: null,
+          page_start: 2,
+          page_end: 2,
+          text: '8. Utilities paid by the tenant: ________.',
+        },
+      ],
+    })
+    vi.spyOn(api, 'getAnalysis').mockRejectedValue(new Error('none'))
+    renderAt('/leases/doc-1')
+
+    await userEvent.click(await screen.findByRole('tab', { name: /^Clauses/ }))
+    const list = screen.getByRole('list', { name: 'Clauses' })
+    expect(list).toHaveTextContent('Utilities paid by the tenant: ________.…') // no title: first words
+    expect(list).toHaveTextContent('Has a blank')
+    expect(screen.getByRole('button', { name: /Security Deposit/ })).toHaveAttribute(
+      'aria-current',
+      'location',
+    ) // page 1 is in view
+    await userEvent.type(screen.getByLabelText('Filter clauses'), 'utilities')
+    expect(screen.queryByRole('button', { name: /Security Deposit/ })).not.toBeInTheDocument()
   })
 
   it('shows an error with a way back when the lease does not exist', async () => {
