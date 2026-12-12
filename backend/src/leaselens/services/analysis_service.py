@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from leaselens.analysis.analyser import LeaseAnalyser
 from leaselens.analysis.prompts import ANALYSIS_PROMPT_VERSION
+from leaselens.analysis.schema import AnalysisProgress
 from leaselens.core.exceptions import LeaseLensError
 from leaselens.db.models import LeaseAnalysis
 from leaselens.db.repositories import AnalysisRepository, DocumentRepository
@@ -102,6 +103,7 @@ class AnalysisRunner:
                 document.id,
                 documents.list_chunks(document.id),
                 {p.page_number: p.text for p in document.pages},
+                progress=lambda step: self._record_progress(analysis_id, step),
             )
         except LeaseLensError as exc:
             session.rollback()
@@ -123,6 +125,19 @@ class AnalysisRunner:
             result.usage.seconds,
         )
 
+    def _record_progress(self, analysis_id: uuid.UUID, step: AnalysisProgress) -> None:
+        """Stored in a session of its own, so the analysis' session is never committed midway."""
+        with self._session_factory() as session:
+            analysis = AnalysisRepository(session).get(analysis_id)
+            if analysis is not None and analysis.status == RUNNING:
+                analysis.progress = step.model_dump()
+                session.commit()
+
+
+def _outdated(analysis: LeaseAnalysis) -> bool:
+    """A finished analysis from older prompts: its stored result may not fit today's format."""
+    return analysis.status == COMPLETE and analysis.prompt_version != ANALYSIS_PROMPT_VERSION
+
 
 def _finish(
     session: Session,
@@ -135,7 +150,9 @@ def _finish(
     analysis = AnalysisRepository(session).get(analysis_id)
     if analysis is None:  # the document (and its analysis) was deleted meanwhile
         return
+    session.refresh(analysis)  # progress was written by other sessions; see it, then clear it
     analysis.status, analysis.result, analysis.error = status, result, error
+    analysis.progress = None
     analysis.completed_at = datetime.now(UTC)
     session.commit()
 
@@ -170,9 +187,9 @@ class AnalysisService:
         if analysis is not None:
             if analysis.status == RUNNING:
                 return analysis, False  # never start a second run of the same lease
-            if analysis.status == COMPLETE and not refresh:
+            if analysis.status == COMPLETE and not refresh and not _outdated(analysis):
                 return analysis, False  # saved result; refresh=True re-runs it
-            # FAILED: start again.
+            # FAILED, or made by older prompts in an older format: start again.
         if analysis is None:
             analysis = LeaseAnalysis(document_id=document_id)
             self._analyses.add(analysis)
@@ -180,6 +197,7 @@ class AnalysisService:
         analysis.model = chat_model.model_id
         analysis.prompt_version = ANALYSIS_PROMPT_VERSION
         analysis.result = None
+        analysis.progress = None
         analysis.error = None
         analysis.started_at = datetime.now(UTC)
         analysis.completed_at = None
@@ -192,9 +210,10 @@ class AnalysisService:
         if self._documents.get(document_id) is None:
             raise DocumentNotFoundError(f"No document with id {document_id}.")
         analysis = self._current(document_id)
-        if analysis is None:
+        if analysis is None or _outdated(analysis):
             raise AnalysisNotFoundError(
-                f"Document {document_id} has not been analysed. Start with POST .../analysis."
+                f"Document {document_id} has not been analysed with the current version. "
+                "Start with POST .../analysis."
             )
         return analysis
 

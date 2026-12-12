@@ -93,6 +93,66 @@ def check_dataset(
     return problems
 
 
+# --- Follow-up dataset ------------------------------------------------------------------------
+
+
+class FollowUpCase(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    lease: str
+    first: str = Field(min_length=1)
+    followup: str = Field(min_length=1)
+    intended: str
+    type: Literal["answerable", "partially", "absent"]
+    gold: list[str]
+    split: Literal["dev", "test"]
+    author: Literal["assistant", "user"]
+
+
+def load_followups(path: Path, base: Dataset) -> tuple[Dataset, dict[str, str]]:
+    """The follow-up cases as a Dataset of their follow-up questions (leases from ``base``), and
+    each case's first question by id. Scored with the ordinary Q&A rules."""
+    raw = tomllib.loads(path.read_text(encoding="utf-8"))
+    cases = [FollowUpCase.model_validate(c) for c in raw.get("cases", [])]
+    questions = [
+        Question(
+            id=c.id,
+            lease=c.lease,
+            question=c.followup,
+            type=c.type,
+            style="paraphrase",
+            gold=c.gold,
+            split=c.split,
+            author=c.author,
+            notes=f"intended: {c.intended}",
+        )
+        for c in cases
+    ]
+    dataset = Dataset(
+        versions=[str(raw.get("version", path.stem))], leases=base.leases, questions=questions
+    )
+    return dataset, {c.id: c.first for c in cases}
+
+
+def unrelated_context(dataset: Dataset, split: str) -> dict[str, str]:
+    """For each question, an earlier question about a different clause of the same lease (the
+    first such in dataset order), to check that context does not change standalone questions."""
+    chosen: dict[str, str] = {}
+    for q in dataset.select(split):
+        for other in dataset.questions:
+            if (
+                other.lease == q.lease
+                and other.id != q.id
+                and other.split == q.split
+                and other.type == "answerable"
+                and not set(other.gold) & set(q.gold)
+            ):
+                chosen[q.id] = other.question
+                break
+    return chosen
+
+
 # --- Lease-analysis dataset --------------------------------------------------------------------
 
 

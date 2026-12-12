@@ -9,7 +9,15 @@ from pydantic import BaseModel
 
 from leaselens.evals import metrics
 from leaselens.evals.cache import CachingChatModel
-from leaselens.evals.dataset import PREAMBLE, check_dataset, load_dataset
+from leaselens.evals.dataset import (
+    PREAMBLE,
+    Dataset,
+    Question,
+    check_dataset,
+    load_dataset,
+    load_followups,
+    unrelated_context,
+)
 from leaselens.evals.report import compare
 from leaselens.evals.runner import qa_scores
 from leaselens.evals.stats import bootstrap, paired_diff
@@ -160,6 +168,29 @@ def test_committed_dataset_is_valid() -> None:
 
     assert check_dataset(dataset, clauses) == []
     assert len(dataset.questions) >= 100
+    followups, first = load_followups(datasets / "followups.toml", dataset)
+    assert check_dataset(followups, clauses) == []
+    assert set(first) == {q.id for q in followups.questions}
+    assert {q.split for q in followups.questions} == {"dev", "test"}
+
+
+def test_unrelated_context_picks_a_question_about_other_clauses() -> None:
+    def question(id_: str, gold: list[str], type_: str = "answerable") -> dict[str, Any]:
+        return {
+            "id": id_, "lease": "l", "question": f"Q {id_}?", "type": type_,
+            "style": "paraphrase", "gold": gold, "split": "dev", "author": "assistant",
+        }  # fmt: skip
+
+    dataset = Dataset(
+        versions=["v"],
+        leases={},
+        questions=[
+            Question.model_validate(q)
+            for q in [question("a", ["2"]), question("b", ["2", "3"]), question("c", ["5"])]
+        ],
+    )
+
+    assert unrelated_context(dataset, "dev") == {"a": "Q c?", "b": "Q c?", "c": "Q a?"}
 
 
 # --- Cache ---------------------------------------------------------------------------------------
@@ -227,6 +258,12 @@ def test_qa_scores() -> None:
         "retrieved_gold": 1.0,
     }
     assert qa_scores(_record("b", "partially", "not_in_lease", [], ["8"]))["false_abstention"] == 1
+    # Partially-covered questions: citing the right clause while saying "not fully covered" counts.
+    partial = qa_scores(_record("d", "partially", "not_in_lease", ["8"], ["8"]))
+    assert (partial["cited_gold"], partial["false_abstention"]) == (1.0, 0.0)
+    # Answerable questions stay strict: abstaining is a miss even with a gold citation.
+    strict = qa_scores(_record("e", "answerable", "not_in_lease", ["8"], ["8"]))
+    assert (strict["cited_gold"], strict["false_abstention"]) == (0.0, 1.0)
     assert qa_scores(_record("c", "absent", "not_in_lease", [], [])) == {"abstained_correctly": 1.0}
 
 

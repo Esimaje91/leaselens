@@ -26,25 +26,27 @@ class ModelField(BaseModel):
 
 
 class FlagCategory(StrEnum):
-    ONE_SIDED = "one_sided"
-    UNUSUAL = "unusual"
-    AMBIGUOUS = "ambiguous"
     BLANK_OR_INCOMPLETE = "blank_or_incomplete"
     DEADLINE_OR_PENALTY = "deadline_or_penalty"
 
 
 class ModelFlag(BaseModel):
-    category: Literal[
-        "one_sided", "unusual", "ambiguous", "blank_or_incomplete", "deadline_or_penalty"
-    ]
-    sentence_ids: list[str] = Field(description="IDs of the sentences the flag is about.")
-    reason: str = Field(description="One sentence: why a renter should look at this closely.")
+    category: Literal["blank_or_incomplete", "deadline_or_penalty"]
+    sentence_id: str = Field(description='ID of the one sentence the flag is about, e.g. "2.3".')
+    quote: str = Field(
+        description="The exact words of that sentence that show the deadline, fee, penalty or "
+        "blank, copied character for character (a few words to one sentence)."
+    )
+    who_must_act: Literal["tenant", "landlord", "both"] = Field(
+        description="Who has to meet the deadline, pay, or fill in the blank."
+    )
+    topic: str = Field(description='What it concerns, in 2 to 6 words, e.g. "Late rent fee".')
     question_to_ask: str = Field(description="One question the renter could ask the landlord.")
 
 
 class ModelFlags(BaseModel):
     flags: list[ModelFlag] = Field(
-        description="Clauses worth a closer look. Most clauses are routine; an empty list is fine."
+        description="At most 2 flags; most clauses need none, and an empty list is fine."
     )
 
 
@@ -83,9 +85,18 @@ class KeyTerm(BaseModel):
 
 class ReviewFlag(BaseModel):
     category: FlagCategory
-    reason: str
+    topic: str = Field(description="What it concerns, a few words (model-written, checked).")
+    quote: str = Field(description="The lease's own words, verified by code to be in the citation.")
     question_to_ask: str
-    citations: list[CitedSentence]
+    citations: list[CitedSentence] = Field(description="The one sentence the quote comes from.")
+
+
+class AnalysisProgress(BaseModel):
+    """Where a running analysis is: reading key terms, then checking clauses in groups."""
+
+    stage: Literal["key_terms", "clauses"]
+    done: int = Field(description="Steps finished in this stage.")
+    total: int = Field(description="Steps in this stage.")
 
 
 class AnalysisUsage(BaseModel):

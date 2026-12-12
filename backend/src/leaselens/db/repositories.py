@@ -7,7 +7,7 @@ ends, so one use-case is one transaction.
 import uuid
 from typing import NamedTuple
 
-from sqlalchemy import func, select, text
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, selectinload
 
@@ -17,6 +17,7 @@ from leaselens.db.models import (
     ChunkEmbedding,
     Document,
     LeaseAnalysis,
+    QuestionRecord,
 )
 
 
@@ -170,3 +171,37 @@ class AnalysisRepository:
 
     def add(self, analysis: LeaseAnalysis) -> None:
         self._session.add(analysis)
+
+
+class QuestionRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def add(self, record: QuestionRecord) -> None:
+        self._session.add(record)
+
+    def get(self, document_id: uuid.UUID, question_id: uuid.UUID) -> QuestionRecord | None:
+        record = self._session.get(QuestionRecord, question_id)
+        return record if record is not None and record.document_id == document_id else None
+
+    def with_feedback(self, feedback: str) -> list[QuestionRecord]:
+        query = (
+            select(QuestionRecord)
+            .where(QuestionRecord.feedback == feedback)
+            .order_by(QuestionRecord.created_at, QuestionRecord.id)
+        )
+        return list(self._session.scalars(query))
+
+    def list_for_document(self, document_id: uuid.UUID) -> list[QuestionRecord]:
+        query = (
+            select(QuestionRecord)
+            .where(QuestionRecord.document_id == document_id)
+            .order_by(QuestionRecord.created_at, QuestionRecord.id)
+        )
+        return list(self._session.scalars(query))
+
+    def delete_for_document(self, document_id: uuid.UUID) -> int:
+        result = self._session.execute(
+            delete(QuestionRecord).where(QuestionRecord.document_id == document_id)
+        )
+        return int(getattr(result, "rowcount", 0) or 0)

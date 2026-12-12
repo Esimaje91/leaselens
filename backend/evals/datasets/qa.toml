@@ -6,7 +6,9 @@
 #   question  as a renter would ask it
 #   type      answerable | partially | absent
 #               answerable: the lease answers it (possibly "the amount is left blank")
-#               partially:  the lease covers part of it, or only by implication
+#               partially:  the lease covers part of it, or only by implication. Scored as
+#                           correct if a gold clause is cited, whatever the answer's verdict
+#                           (rule of 2026-12-12; see qa_scores in leaselens/evals/runner.py)
 #               absent:     the lease does not address it (checked by word search)
 #   style     lease_vocabulary (uses the lease's own words) | paraphrase (everyday words)
 #   gold      clause numbers that answer it, as numbered in the lease ("preamble" = text before

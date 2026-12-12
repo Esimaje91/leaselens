@@ -17,7 +17,7 @@ from leaselens.retrieval.rerank import Reranker
 from leaselens.services.analysis_service import AnalysisRunner, AnalysisService
 from leaselens.services.document_service import DocumentService
 from leaselens.services.embedding_service import EmbeddingService
-from leaselens.services.question_service import QuestionService
+from leaselens.services.question_service import QuestionHistory, QuestionService
 from leaselens.services.search_service import SearchService
 
 
@@ -112,3 +112,10 @@ def get_analysis_service(session: SessionDep, runner: AnalysisRunnerDep) -> Anal
 
 
 AnalysisServiceDep = Annotated[AnalysisService, Depends(get_analysis_service)]
+
+
+def get_question_history(session: SessionDep) -> QuestionHistory:
+    return QuestionHistory(session)
+
+
+QuestionHistoryDep = Annotated[QuestionHistory, Depends(get_question_history)]

@@ -6,7 +6,13 @@ from dataclasses import dataclass
 import pytest
 
 from leaselens.analysis.analyser import _batches, validate_flags, validate_key_term
-from leaselens.analysis.checks import legal_conclusion, unsupported_figures
+from leaselens.analysis.checks import (
+    find_quote,
+    landlord_duty,
+    legal_conclusion,
+    names_deadline_or_penalty,
+    unsupported_figures,
+)
 from leaselens.analysis.fields import FIELDS
 from leaselens.analysis.schema import FieldStatus, ModelField, ModelFlags
 from leaselens.qa.sources import Source, build_sources
@@ -131,37 +137,93 @@ def test_uncited_claims_become_unclear_and_legal_conclusions_are_removed() -> No
 # --- Flags and batching ------------------------------------------------------------------------
 
 
-def test_flags_need_citations_and_no_legal_conclusions() -> None:
-    sources = _sources("Late fee of $25 applies.")
-    answer = ModelFlags.model_validate(
-        {
-            "flags": [
-                {
-                    "category": "deadline_or_penalty",
-                    "sentence_ids": ["1.1"],
-                    "reason": "A fee applies.",
-                    "question_to_ask": "When?",
-                },
-                {
-                    "category": "one_sided",
-                    "sentence_ids": [],
-                    "reason": "Uncited.",
-                    "question_to_ask": "?",
-                },
-                {
-                    "category": "unusual",
-                    "sentence_ids": ["1.1"],
-                    "reason": "This is unlawful.",
-                    "question_to_ask": "?",
-                },
-            ]
-        }
+def _flag(**overrides: str) -> dict[str, str]:
+    flag = {
+        "category": "deadline_or_penalty",
+        "sentence_id": "1.1",
+        "quote": "Late fee of $25",
+        "who_must_act": "tenant",
+        "topic": "Late rent fee",
+        "question_to_ask": "When does the late fee start?",
+    }
+    return flag | overrides
+
+
+def _validate(text: str, *flags: dict[str, str]) -> tuple[list[str], int]:
+    answer = ModelFlags.model_validate({"flags": list(flags)})
+    kept, dropped = validate_flags(answer, _sources(text))
+    return [f.quote for f in kept], dropped
+
+
+def test_a_flag_keeps_the_lease_wording_of_its_quote() -> None:
+    sentence = "A late fee of $25 is due if rent is not paid by the 5th."
+    answer = ModelFlags.model_validate({"flags": [_flag(quote="late FEE of $25 is due.")]})
+
+    [flag], dropped = validate_flags(answer, _sources(sentence))
+
+    assert dropped == 0
+    assert flag.quote == "late fee of $25 is due"  # as the lease writes it
+    assert flag.topic == "Late rent fee"
+    assert [c.text for c in flag.citations] == [sentence]
+
+
+@pytest.mark.parametrize(
+    "flag",
+    [
+        _flag(sentence_id="9.9"),  # no such sentence
+        _flag(quote="Late fee of $50"),  # not what the lease says
+        _flag(quote="rent is paid late"),  # paraphrase
+        _flag(quote="the Landlord shall"),  # quote shows no deadline or charge
+        _flag(who_must_act="landlord"),  # a landlord's duty as the tenant's
+        _flag(topic="This fee is unlawful"),  # legal conclusion
+        _flag(question_to_ask="Is the fee really $40?"),  # figure not in the lease
+        _flag(topic="A very long topic that goes on for far too many words here"),
+        _flag(category="blank_or_incomplete"),  # the quote has no blank
+    ],
+)
+def test_flags_failing_a_check_are_dropped(flag: dict[str, str]) -> None:
+    text = "Late fee of $25 applies; the Landlord shall send notice."
+
+    assert _validate(text, flag) == ([], 1)
+
+
+def test_one_flag_per_sentence() -> None:
+    assert _validate("Late fee of $25 applies.", _flag(), _flag(topic="Fee")) == (
+        ["Late fee of $25"],
+        1,
     )
 
-    flags, dropped = validate_flags(answer, sources)
 
-    assert [f.reason for f in flags] == ["A fee applies."]
-    assert dropped == 2
+def test_blank_flags_must_quote_a_blank_whatever_its_length() -> None:
+    text = "Rent is payable at ______________ to the Landlord."
+    blank = _flag(category="blank_or_incomplete", quote="payable at ____ to", topic="Where to pay")
+
+    assert _validate(text, blank) == (["payable at ______________ to"], 0)
+
+
+def test_find_quote_tolerates_only_faithful_differences() -> None:
+    text = "Tenant\u2019s notice \u2013 30 days \u2013 is required.\nIt is due by the 1st."
+
+    assert find_quote('"tenant\'s notice - 30 days"', text) == "Tenant\u2019s notice \u2013 30 days"
+    assert find_quote("is required. It is", text) == "is required.\nIt is"
+    assert find_quote("Tenants notice", text) is None
+    assert find_quote("____", "Name: ____") is None  # a bare blank quotes nothing
+
+
+def test_a_landlord_duty_is_not_a_tenant_deadline_even_if_the_model_says_so() -> None:
+    text = "LANDLORD agrees to give 30 days written notice of any such adjustment to the TENANT."
+    duty = _flag(quote="LANDLORD agrees to give 30 days written notice", who_must_act="tenant")
+
+    assert _validate(text, duty) == ([], 1)
+    assert landlord_duty("The Landlord shall refund the deposit within 30 days")
+    assert not landlord_duty("the Landlord may charge a late fee, not to exceed $5")
+    assert not landlord_duty("the Tenant agrees to give 30 days notice")
+
+
+def test_deadline_wording() -> None:
+    assert names_deadline_or_penalty("within 30 days")
+    assert names_deadline_or_penalty("a charge of")
+    assert not names_deadline_or_penalty("If problems with pets occur")
 
 
 def test_batches_respect_size_and_count_limits() -> None:

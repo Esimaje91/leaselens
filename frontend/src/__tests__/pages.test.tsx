@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -105,15 +105,25 @@ describe('HomePage', () => {
 })
 
 describe('UploadBox', () => {
-  it('uploads a PDF and reports success', async () => {
-    const upload = vi.spyOn(api, 'uploadDocument').mockResolvedValue(DOC)
+  it('uploads a PDF, shows its progress, and reports success', async () => {
+    let finish: (doc: typeof DOC) => void = () => {}
+    let report: (sent: number) => void = () => {}
+    const upload = vi.spyOn(api, 'uploadDocument').mockImplementation((_file, onProgress) => {
+      report = onProgress ?? report
+      return new Promise((resolve) => (finish = resolve))
+    })
     const onUploaded = vi.fn()
     render(<UploadBox onUploaded={onUploaded} onError={vi.fn()} />)
 
     const file = new File(['%PDF-1.4'], 'lease.pdf', { type: 'application/pdf' })
     await userEvent.upload(screen.getByLabelText('Lease PDF'), file)
+    act(() => report(0.42))
 
-    expect(upload).toHaveBeenCalledWith(file)
+    expect(upload.mock.calls[0]?.[0]).toBe(file)
+    expect(screen.getByText('Uploading… 42%')).toBeInTheDocument()
+    act(() => report(1))
+    expect(screen.getByText('Reading your lease…')).toBeInTheDocument()
+    await act(async () => finish(DOC))
     await waitFor(() => expect(onUploaded).toHaveBeenCalled())
   })
 

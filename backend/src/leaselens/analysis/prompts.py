@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from leaselens.analysis.fields import FieldSpec
 from leaselens.qa.sources import Source, render_sources
 
-ANALYSIS_PROMPT_VERSION = "analysis-v2"
+ANALYSIS_PROMPT_VERSION = "analysis-v3.1"
 
 _SHARED_RULES = """\
 - Use only the numbered lease sentences provided; never general knowledge of what leases say.
@@ -45,20 +45,23 @@ Rules:
 - Each summary is one or two plain-English sentences."""
 
 FLAGS_SYSTEM_PROMPT = f"""\
-You review lease clauses for a renter and point out the few that deserve a closer look.
+You point out to a renter two kinds of things in lease clauses, and nothing else:
 
-Categories:
-- one_sided: puts costs, risks or obligations mostly on the tenant.
-- unusual: uncommon for a residential lease.
-- ambiguous: could reasonably be read more than one way.
-- blank_or_incomplete: blanks or missing details the tenant should get filled in before signing.
-- deadline_or_penalty: a deadline, fee or penalty the tenant must not miss.
+- deadline_or_penalty: a deadline the TENANT must meet, or a fee, charge or penalty the tenant can
+  be made to pay. Not duties of the landlord.
+- blank_or_incomplete: a blank (like ____) that is still empty and that the tenant should get
+  filled in before signing. Not a blank that already has a value written next to it.
 
 Rules:
 {_SHARED_RULES}
-- Most clauses are routine. Flag at most 2 per request, only the most useful; [] is fine.
-- Only flag what the lease text says, not how it was split into sentences or parts.
-- reason: one sentence. question_to_ask: one question the renter could ask the landlord."""
+- Each flag is about ONE sentence. quote: copy the exact words of that sentence that show the
+  deadline, fee or blank, character for character (including the ____ of a blank). Do not
+  paraphrase, shorten words or join text from different sentences.
+- topic: 2 to 6 plain words naming what it is about, e.g. "Late rent fee", "Move-out notice",
+  "Name of the tenant". Not a judgement.
+- Do not describe a clause as unfair, unusual, harsh or one-sided.
+- Most clauses need no flag. At most 2 per request, the most useful; [] is fine.
+- question_to_ask: one neutral question the renter could ask the landlord about it."""
 
 
 def field_user_prompt(spec: FieldSpec, sources: Sequence[Source]) -> str:
@@ -74,4 +77,7 @@ def whole_lease_user_prompt(fields: Sequence[FieldSpec], sources: Sequence[Sourc
 
 
 def flags_user_prompt(sources: Sequence[Source]) -> str:
-    return f"Lease clauses:\n\n{render_sources(sources)}\n\nWhich of these deserve a closer look?"
+    return (
+        f"Lease clauses:\n\n{render_sources(sources)}\n\n"
+        "Which deadlines, fees or empty blanks should the renter know about?"
+    )

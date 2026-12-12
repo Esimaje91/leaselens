@@ -1,7 +1,8 @@
 """The interface every language-model provider implements, and its errors."""
 
+from collections.abc import Generator
 from dataclasses import dataclass
-from typing import Generic, Protocol, TypeVar
+from typing import Generic, Protocol, TypeVar, runtime_checkable
 
 from pydantic import BaseModel
 
@@ -56,3 +57,27 @@ class ChatModel(Protocol):
             LLMOutputError: the reply was truncated or does not validate.
         """
         ...
+
+
+# A streamed structured reply: yields the reply's text as it is generated, and returns the
+# validated response (StopIteration.value) once it is complete. Closing the generator early
+# stops the model.
+JsonStream = Generator[str, None, StructuredResponse[T]]
+
+
+@runtime_checkable
+class StreamingChatModel(ChatModel, Protocol):
+    def stream_json(self, *, system: str, user: str, schema: type[T]) -> JsonStream[T]:
+        """Like ``complete_json``, but yielding the reply as it is written. Raises the same
+        errors (during iteration)."""
+        ...
+
+
+def stream_json(model: ChatModel, *, system: str, user: str, schema: type[T]) -> JsonStream[T]:
+    """Stream from ``model`` if it can, else yield its whole reply at once (models that can't
+    stream, such as the evaluation cache, still work everywhere)."""
+    if isinstance(model, StreamingChatModel):
+        return (yield from model.stream_json(system=system, user=user, schema=schema))
+    response = model.complete_json(system=system, user=user, schema=schema)
+    yield response.value.model_dump_json()
+    return response

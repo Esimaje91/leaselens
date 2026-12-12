@@ -138,10 +138,28 @@ Causes:
     `deadline_or_penalty` and `blank_or_incomplete` flags).
 - **Answers are the trustworthy core**, at about 87% fully faithful. The UI should always show the cited
   sentences next to every claim, because 1 in 8 claims is only partly backed.
-- Q&A and analysis results in ADRs 0009 and 0010 predate the abbreviation fix. The fix changes
-  prompts, so the next harness run re-measures them (the cache keys change automatically).
+- Q&A and analysis results above predate the abbreviation fix; the re-measurement below
+  supersedes them.
 - **Limitations:**
   - one human labeller (no inter-annotator agreement beyond the one disagreement in ADR 0009);
   - small held-out sets;
   - three base leases;
   - the judge's leniency means faithfulness may be slightly overstated.
+
+## Re-measured on 2026-12-12 (after the abbreviation fix, form fixes and re-processing)
+
+| | Before | After |
+|---|---|---|
+| Faithfulness (judge), dev: supported / partially / unsupported | 0.874 / 0.098 / 0.028 | **0.874** [0.83, 0.92] / 0.107 / 0.019 |
+| Faithfulness (judge), test | 0.884 / 0.077 / 0.039 | **0.908** [0.86, 0.95] / 0.067 / 0.025 |
+| Key terms correct, dev (65) | 0.938 | **0.954** [0.89, 1.00] |
+| Values correct, filled copies A and B / C | 11/12, 6/6 | **12/12, 6/6** |
+| Invented figures | 0 | 0 |
+| Must-flag recall, dev | 11/12 | 3/12 (flags redesigned, see below) |
+
+Flags were redesigned (`analysis-v3`, ADR 0013): only deadlines, fees and penalties for the tenant,
+and blanks still empty, each backed by a quote that code finds in the cited sentence. Most of the
+must-flag clauses are one-sided terms (HUD §21, §38...), a category the redesign drops on purpose,
+so the fall in recall is the expected cost. Whether the new flags are shown depends on the owner's
+labels of 15 of them (rule fixed beforehand in ADR 0013).
+

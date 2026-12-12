@@ -1,12 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { ApiError, api } from '../api/client'
+import { ApiError, api, serverSentEvents } from '../api/client'
 
 function mockFetch(impl: () => Promise<Response>) {
   vi.stubGlobal('fetch', vi.fn(impl))
 }
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 
 describe('api client', () => {
   it('returns parsed JSON on success', async () => {
@@ -49,5 +52,60 @@ describe('api client', () => {
   it('handles non-JSON error pages', async () => {
     mockFetch(async () => new Response('<html>Bad gateway</html>', { status: 502 }))
     await expect(api.listDocuments()).rejects.toMatchObject({ status: 502, code: 'http_error' })
+  })
+})
+
+describe('serverSentEvents', () => {
+  function body(...chunks: string[]): ReadableStream<Uint8Array> {
+    const encoder = new TextEncoder()
+    return new ReadableStream({
+      start(controller) {
+        for (const c of chunks) controller.enqueue(encoder.encode(c))
+        controller.close()
+      },
+    })
+  }
+
+  it('parses events split anywhere across network chunks', async () => {
+    const events = []
+    for await (const e of serverSentEvents(
+      body(
+        'event: stage\nda',
+        'ta: {"pages":3}\n\nevent: status\ndata: {"status":"an',
+        'swered"}\n\n',
+      ),
+    )) {
+      events.push(e)
+    }
+    expect(events).toEqual([
+      { name: 'stage', data: { pages: 3 } },
+      { name: 'status', data: { status: 'answered' } },
+    ])
+  })
+
+  it('resolves askStream with the saved entry and reports events; errors reject', async () => {
+    const done = { id: 'q1', question: 'Q?' }
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        body(
+          'event: status\ndata: {"status":"answered"}\n\n',
+          `event: done\ndata: ${JSON.stringify(done)}\n\n`,
+        ),
+        { status: 200 },
+      ),
+    )
+    const seen: unknown[] = []
+    await expect(api.askStream('doc-1', 'Q?', (e) => seen.push(e))).resolves.toEqual(done)
+    expect(seen).toEqual([{ type: 'status', status: 'answered' }])
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        body('event: error\ndata: {"code":"llm_bad_output","message":"Bad reply."}\n\n'),
+      ),
+    )
+    await expect(api.askStream('doc-1', 'Q?', () => {})).rejects.toMatchObject({
+      code: 'llm_bad_output',
+      message: 'Bad reply.',
+    })
   })
 })

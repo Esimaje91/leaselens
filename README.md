@@ -15,6 +15,8 @@ answer grounded in cited evidence.
 - **Jurisdiction before law.** Legal comparisons happen only after the relevant jurisdiction is established,
   using versioned, attributable sources with effective dates.
 - **No fabrication.** Lease content, legal requirements, and citations are never invented.
+- **Local by default.** Lease text never leaves the machine: models run locally. Before any hosted model or
+  API is introduced, its data-use terms must be reviewed and the user told what would be sent.
 
 ## Roadmap
 
@@ -28,6 +30,7 @@ answer grounded in cited evidence.
 | 5 | Evaluation framework | ✅ |
 | 6 | React frontend | ✅ |
 | 7 | Deployment and observability | ✅ (local packaging; public hosting deferred) |
+| 8 | Answering experience: streaming, follow-ups, citation chips, ratings, dark theme | ✅ |
 
 ## Tech stack
 
@@ -92,9 +95,12 @@ Vite forwards `/api` calls to the backend on port 8000, so both must be running.
 | `GET` | `/api/v1/documents/{id}/pages/{n}/highlight?start=&end=` | Rectangles on page *n* covering a range of its text: how citations are highlighted |
 | `GET` | `/api/v1/documents/{id}/chunks` | The lease split into clause-sized chunks: clause number and title, pages, and exact character offsets |
 | `POST` | `/api/v1/documents/{id}/search` | Find the chunks most relevant to a question: `{"query": "...", "top_k": 5, "mode": "hybrid"}`. Modes: `keyword` (BM25), `semantic` (embeddings), `hybrid` (both, fused; the default). Results carry clause, pages, offsets and each retriever's rank |
-| `POST` | `/api/v1/documents/{id}/questions` | Ask a question (`{"question": "..."}`). A local model answers from the whole lease (or, for long leases, the most relevant clauses); every statement is labelled `lease_says` or `explanation`, and citations carry the lease's own sentence text with page and character offsets |
+| `POST` | `/api/v1/documents/{id}/questions` | Ask a question (`{"question": "...", "previous": [...]}`). A local model answers from the whole lease (or, for long leases, the most relevant clauses); every statement is labelled `lease_says` or `explanation`, and citations carry the lease's own sentence text with page and character offsets. `previous` (optional, at most 3 earlier exchanges) lets a follow-up such as "and pets?" be understood; the response's `asked_as` shows how it was read |
+| `POST` | `/api/v1/documents/{id}/questions/stream` | The same answer as Server-Sent Events: each statement is sent once it is complete and its citations are checked; `done` carries the saved entry. Closing the connection stops the model |
+| `GET` / `DELETE` | `/api/v1/documents/{id}/questions` | The saved questions and answers for the lease; clear them |
+| `PUT` | `/api/v1/documents/{id}/questions/{qid}/feedback` | Rate a saved answer (`{"feedback": "up" \| "down" \| null, "note": "..."}`), stored locally |
 | `POST` | `/api/v1/documents/{id}/analysis` | Analyse the lease in the background (202): 13 key terms with citations and status (`stated` / `blank_in_form` / `not_in_lease` / `unclear`), plus clauses worth a closer look. Returns the saved result (200) if there is one; `?refresh=true` re-runs |
-| `GET` | `/api/v1/documents/{id}/analysis` | The analysis status (`running` / `complete` / `failed`) and result |
+| `GET` | `/api/v1/documents/{id}/analysis` | The analysis status (`running` / `complete` / `failed`), its current step while running, and the result |
 | `POST` | `/api/v1/documents/{id}/embeddings` | Embed the chunks that have no embedding yet (for documents uploaded before embeddings were enabled, or after changing the model). Safe to repeat |
 | `DELETE` | `/api/v1/documents/{id}` | Delete a document and its stored PDF |
 | `POST` | `/api/v1/documents/extract` | Extract text without storing anything |
@@ -119,16 +125,19 @@ embedding fails at upload, the upload still succeeds and hybrid search falls bac
 says so in `notices`. A cross-encoder reranker (on by default; `LEASELENS_RERANKER=none` turns it off)
 improves ranking at about 0.5 s per search; see [ADR 0006](docs/adr/0006-semantic-and-hybrid-retrieval.md).
 
-**Questions are answered locally too**, by `qwen3.5:9b` running in the Ollama app (about 7–10 s per
-answer). The model reads the whole lease when it fits (most leases), which measured better than
+**Questions are answered locally too**, by `qwen3.5:9b` running in the Ollama app (a median of about
+11 s per answer on the evaluation set). Answers stream into the page statement by statement, and can be
+stopped. The model reads the whole lease when it fits (most leases), which measured better than
 answering from retrieved excerpts; longer leases fall back to hybrid search with reranking. The model cites lease sentences by ID and our code attaches the actual text, so a citation is
 always the lease's own wording. Statements about the lease without a valid citation are marked
 `verified: false`, and questions the lease doesn't cover come back as `not_in_lease`. If Ollama isn't
 running, the endpoint returns 503 `llm_unavailable` saying so. See
 [ADR 0007](docs/adr/0007-local-llm-grounded-answers.md).
 
-**Lease analysis** runs in the background (a few minutes per lease) and is saved. Its review flags are
-**experimental**: in evaluation most were judged misleading (ADR 0010). Every key term and
+**Lease analysis** runs in the background (a few minutes per lease) and is saved. Besides the key
+terms, it points out deadlines and charges that fall on the tenant and parts of the form still left
+blank. Each of these quotes the lease, and code checks the quote is really there; the first, looser
+design misled two times in three and was replaced (ADRs 0010, 0013). Every key term and
 flag cites the lease; code (not just the prompt) removes legal conclusions such as "illegal", downgrades
 uncited claims to `unclear`, and warns about any figure in a summary that isn't in the cited text. Flags
 are prompts to look closer and ask questions, never legal judgments. See
@@ -165,8 +174,15 @@ uv run python -m leaselens.evals validate                    # check the dataset
 uv run python -m leaselens.evals run retrieval --split dev   # ~1 min
 uv run python -m leaselens.evals run qa --split dev          # ~20 min (Ollama running)
 uv run python -m leaselens.evals run qa --split dev --context whole_lease --label whole-lease
+uv run python -m leaselens.evals run followups --split dev   # two-turn follow-up questions
+uv run python -m leaselens.evals run qa --split dev --with-context   # after an unrelated question
 uv run python -m leaselens.evals compare evals/results/A.json evals/results/B.json
+uv run python -m leaselens.evals feedback export             # thumbs-down answers, for review
 ```
+
+Thumbs-down ratings from the app are exported to `evals/feedback/thumbs_down.toml` (git-ignored: they
+are your own questions) as candidates for the evaluation set; each needs a gold clause chosen from the
+lease before it is added.
 
 GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the backend and frontend
 checks and a Docker build on every push.
@@ -177,8 +193,9 @@ Frontend checks, from `frontend/`: `npm run typecheck`, `npm run lint`, `npm tes
 Work against `dev`; run `test` only to report final numbers, so the held-out set stays held out.
 
 Faithfulness (do cited sentences support each claim?) is judged by `gemma4:26b`, validated against 79
-human labels (`evals/labels/faithfulness.toml`); about 87% of answer claims are fully supported. Flags
-were judged misleading two times in three, so they are experimental. See
+human labels (`evals/labels/faithfulness.toml`); about 87–91% of answer claims are fully supported. The
+first flag design was judged misleading two times in three; the quote-checked redesign was judged
+useful in 15 of 15 sampled flags (ADR 0013). See
 [ADR 0010](docs/adr/0010-faithfulness-and-analysis-evaluation.md).
 
 ```bash

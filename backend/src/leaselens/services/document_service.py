@@ -12,12 +12,14 @@ import logging
 import time
 import uuid
 from dataclasses import dataclass
+from typing import Any
 
+from sqlalchemy import delete
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from leaselens.db.models import Chunk as ChunkRow
-from leaselens.db.models import Document, Page
+from leaselens.db.models import Document, LeaseAnalysis, Page
 from leaselens.db.repositories import DocumentRepository
 from leaselens.ingestion.chunking import CHUNKER_VERSION, ChunkingResult, chunk_document
 from leaselens.ingestion.models import ExtractedDocument
@@ -141,6 +143,48 @@ class DocumentService:
             raise DocumentNotFoundError(f"No document with id {document_id}.")
         return document
 
+    def reprocess(self, document_id: uuid.UUID, *, limits: UploadLimits) -> Document:
+        """Rebuild a stored document's pages, chunks and embeddings from its stored PDF, keeping
+        its id (so links keep working). Use after the extractor or chunker changes. Its saved
+        analysis described the old text, so it is deleted; summarise again to recreate it.
+        """
+        document = self._documents.get(document_id)
+        if document is None:
+            raise DocumentNotFoundError(f"No document with id {document_id}.")
+        data = self._file_store.read(document.storage_key)
+        extracted = _extract(
+            data, sha256=document.sha256, filename=document.filename, limits=limits
+        )
+        chunking = chunk_document(extracted.pages)
+        try:
+            # Delete before inserting: the new rows reuse the same page numbers and chunk indexes.
+            # Chunk deletion cascades to embeddings in the database.
+            self._session.execute(delete(Page).where(Page.document_id == document_id))
+            self._session.execute(delete(ChunkRow).where(ChunkRow.document_id == document_id))
+            self._session.execute(
+                delete(LeaseAnalysis).where(LeaseAnalysis.document_id == document_id)
+            )
+            self._session.flush()
+            self._session.expire(document, ["pages", "chunks"])
+            document.page_count = extracted.page_count
+            document.total_characters = extracted.total_characters
+            document.warnings = _warnings(extracted, chunking)
+            document.chunker_version = CHUNKER_VERSION
+            document.pages = _page_rows(extracted)
+            document.chunks = _chunk_rows(chunking)
+            self._session.commit()
+        except Exception:
+            self._session.rollback()
+            raise
+        logger.info(
+            "Reprocessed document id=%s: %d pages, %d chunks",
+            document_id,
+            extracted.page_count,
+            len(chunking.chunks),
+        )
+        self._embed_after_ingest(document_id)
+        return document
+
     def read_file(self, document_id: uuid.UUID) -> tuple[Document, bytes]:
         """The stored original PDF."""
         document = self._documents.get(document_id)
@@ -237,33 +281,45 @@ def _to_orm(
         size_bytes=size_bytes,
         page_count=extracted.page_count,
         total_characters=extracted.total_characters,
-        warnings=[
-            {"code": w.code.value, "message": w.message, "pages": list(w.pages)}
-            for w in (*extracted.warnings, *chunking.warnings)
-        ],
+        warnings=_warnings(extracted, chunking),
         storage_key=storage_key,
         chunker_version=CHUNKER_VERSION,
-        pages=[
-            Page(page_number=p.page_number, text=p.text, image_count=p.image_count)
-            for p in extracted.pages
-        ],
-        chunks=[
-            ChunkRow(
-                chunk_index=c.index,
-                kind=c.kind.value,
-                section_number=c.section_number,
-                section_title=c.section_title,
-                part=c.part,
-                part_count=c.part_count,
-                page_start=c.page_start,
-                start_offset=c.start_offset,
-                page_end=c.page_end,
-                end_offset=c.end_offset,
-                text=c.text,
-            )
-            for c in chunking.chunks
-        ],
+        pages=_page_rows(extracted),
+        chunks=_chunk_rows(chunking),
     )
+
+
+def _warnings(extracted: ExtractedDocument, chunking: ChunkingResult) -> list[dict[str, Any]]:
+    return [
+        {"code": w.code.value, "message": w.message, "pages": list(w.pages)}
+        for w in (*extracted.warnings, *chunking.warnings)
+    ]
+
+
+def _page_rows(extracted: ExtractedDocument) -> list[Page]:
+    return [
+        Page(page_number=p.page_number, text=p.text, image_count=p.image_count)
+        for p in extracted.pages
+    ]
+
+
+def _chunk_rows(chunking: ChunkingResult) -> list[ChunkRow]:
+    return [
+        ChunkRow(
+            chunk_index=c.index,
+            kind=c.kind.value,
+            section_number=c.section_number,
+            section_title=c.section_title,
+            part=c.part,
+            part_count=c.part_count,
+            page_start=c.page_start,
+            start_offset=c.start_offset,
+            page_end=c.page_end,
+            end_offset=c.end_offset,
+            text=c.text,
+        )
+        for c in chunking.chunks
+    ]
 
 
 def _sha256(data: bytes) -> str:

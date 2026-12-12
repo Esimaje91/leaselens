@@ -171,7 +171,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Questions asked about the lease, with their answers (oldest first) */
+        get: operations["list_questions_api_v1_documents__document_id__questions_get"];
         put?: never;
         /**
          * Ask a question about the lease; the answer cites the lease's sentences
@@ -180,6 +181,50 @@ export interface paths {
          *     without a valid citation are marked unverified.
          */
         post: operations["ask_question_api_v1_documents__document_id__questions_post"];
+        /** Clear the lease's question history */
+        delete: operations["clear_questions_api_v1_documents__document_id__questions_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{document_id}/questions/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask a question and receive the answer as it is written
+         * @description The same answer as POST .../questions, statement by statement. A statement is sent only
+         *     once it is complete and its citations have been checked. The finished answer is saved to the
+         *     history, as with POST .../questions.
+         */
+        post: operations["ask_question_stream_api_v1_documents__document_id__questions_stream_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/{document_id}/questions/{question_id}/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Rate a saved answer (thumbs up or down, with an optional note)
+         * @description Stored locally with the answer, to find answers worth adding to the evaluation set
+         *     (``python -m leaselens.evals feedback export``). A note is kept only with a thumbs-down.
+         */
+        put: operations["rate_answer_api_v1_documents__document_id__questions__question_id__feedback_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -251,6 +296,27 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AnalysisProgress
+         * @description Where a running analysis is: reading key terms, then checking clauses in groups.
+         */
+        AnalysisProgress: {
+            /**
+             * Done
+             * @description Steps finished in this stage.
+             */
+            done: number;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "key_terms" | "clauses";
+            /**
+             * Total
+             * @description Steps in this stage.
+             */
+            total: number;
+        };
         /** AnalysisResponse */
         AnalysisResponse: {
             /** Completed At */
@@ -272,6 +338,8 @@ export interface components {
             error: string | null;
             /** Model */
             model: string;
+            /** @description While running: the current step. Null otherwise. */
+            progress?: components["schemas"]["AnalysisProgress"] | null;
             /**
              * Prompt Version
              * @description Identifies the prompts and result format used.
@@ -634,6 +702,19 @@ export interface components {
              */
             pages: number[];
         };
+        /** FeedbackRequest */
+        FeedbackRequest: {
+            /**
+             * Feedback
+             * @description null removes the rating.
+             */
+            feedback: ("up" | "down") | null;
+            /**
+             * Note
+             * @description What was wrong (kept only with a thumbs-down).
+             */
+            note?: string | null;
+        };
         /**
          * FieldStatus
          * @enum {string}
@@ -643,7 +724,7 @@ export interface components {
          * FlagCategory
          * @enum {string}
          */
-        FlagCategory: "one_sided" | "unusual" | "ambiguous" | "blank_or_incomplete" | "deadline_or_penalty";
+        FlagCategory: "blank_or_incomplete" | "deadline_or_penalty";
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -727,13 +808,46 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** PreviousExchange */
+        PreviousExchange: {
+            /**
+             * Answer
+             * @description The answer's text, used only to understand what a follow-up refers to.
+             */
+            answer: string;
+            /** Question */
+            question: string;
+        };
+        /** QuestionHistoryResponse */
+        QuestionHistoryResponse: {
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /**
+             * Items
+             * @description Oldest first.
+             */
+            items: components["schemas"]["SavedQuestion"][];
+        };
         /** QuestionRequest */
         QuestionRequest: {
+            /**
+             * Previous
+             * @description Earlier exchanges of this conversation, oldest first (at most 3). If given, the question is first rewritten to stand on its own; the answer still comes only from the lease.
+             */
+            previous?: components["schemas"]["PreviousExchange"][];
             /** Question */
             question: string;
         };
         /** QuestionResponse */
         QuestionResponse: {
+            /**
+             * Asked As
+             * @description The question as answered, when a follow-up was rewritten to stand on its own; null otherwise.
+             */
+            asked_as?: string | null;
             /**
              * Context
              * @description whole_lease: the model read the entire lease. retrieval: only the most relevant excerpts (used for long leases).
@@ -800,12 +914,46 @@ export interface components {
         /** ReviewFlag */
         ReviewFlag: {
             category: components["schemas"]["FlagCategory"];
-            /** Citations */
+            /**
+             * Citations
+             * @description The one sentence the quote comes from.
+             */
             citations: components["schemas"]["CitedSentence"][];
             /** Question To Ask */
             question_to_ask: string;
-            /** Reason */
-            reason: string;
+            /**
+             * Quote
+             * @description The lease's own words, verified by code to be in the citation.
+             */
+            quote: string;
+            /**
+             * Topic
+             * @description What it concerns, a few words (model-written, checked).
+             */
+            topic: string;
+        };
+        /** SavedQuestion */
+        SavedQuestion: {
+            answer: components["schemas"]["QuestionResponse"];
+            /**
+             * Asked At
+             * Format: date-time
+             */
+            asked_at: string;
+            /**
+             * Feedback
+             * @description The user's rating, if any.
+             */
+            feedback: ("up" | "down") | null;
+            /** Feedback Note */
+            feedback_note: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Question */
+            question: string;
         };
         /** SearchHitResponse */
         SearchHitResponse: {
@@ -1463,6 +1611,46 @@ export interface operations {
             };
         };
     };
+    list_questions_api_v1_documents__document_id__questions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionHistoryResponse"];
+                };
+            };
+            /** @description No document with this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     ask_question_api_v1_documents__document_id__questions_post: {
         parameters: {
             query?: never;
@@ -1521,6 +1709,151 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    clear_questions_api_v1_documents__document_id__questions_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No document with this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ask_question_stream_api_v1_documents__document_id__questions_stream_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuestionRequest"];
+            };
+        };
+        responses: {
+            /** @description Server-Sent Events, in order: for a follow-up, `stage` {stage: understanding} and, if the question was rewritten, `rewritten` {question}; `stage` {stage: reading, pages, context}; `status` {status}; `statement` (a StatementResponse, citations checked), repeated; then `done` (a SavedQuestion: the saved entry; its `answer` is what POST .../questions returns). On failure after the stream started: `error` {code, message}. Closing the connection stops the model; a stopped answer is not saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": unknown;
+                };
+            };
+            /** @description No document with this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The model's reply was unusable (llm_bad_output). */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The language model is switched off, not running, or not downloaded (llm_unavailable). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    rate_answer_api_v1_documents__document_id__questions__question_id__feedback_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+                question_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeedbackRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedQuestion"];
+                };
+            };
+            /** @description No such document or question. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

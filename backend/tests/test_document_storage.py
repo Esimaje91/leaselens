@@ -226,3 +226,47 @@ def test_deleting_a_document_deletes_its_chunks(
 def test_list_chunks_for_unknown_document_raises_not_found(service: DocumentService) -> None:
     with pytest.raises(DocumentNotFoundError):
         service.list_chunks(uuid.uuid4())
+
+
+def test_reprocess_rebuilds_text_and_chunks_in_place(
+    db_session: Session, store: LocalFileStore
+) -> None:
+    from sqlalchemy import text as sql
+
+    from leaselens.db.models import Chunk, LeaseAnalysis
+    from leaselens.retrieval.embeddings import HashingEmbedder
+    from leaselens.services.embedding_service import EmbeddingService
+
+    embeddings = EmbeddingService(db_session, HashingEmbedder())
+    service = DocumentService(db_session, store, embeddings)
+    document = service.ingest(
+        make_pdf(list(SAMPLE_LEASE_PAGES)), filename="l.pdf", limits=LIMITS
+    ).document
+    document_id = document.id
+    # As if an older extractor had produced different text, with a stale analysis on top.
+    db_session.execute(
+        sql("UPDATE pages SET text = 'old text' WHERE document_id = :d"), {"d": document_id}
+    )
+    db_session.execute(
+        sql("DELETE FROM chunks WHERE document_id = :d AND chunk_index > 0"), {"d": document_id}
+    )
+    db_session.add(
+        LeaseAnalysis(
+            document_id=document_id,
+            status="complete",
+            model="m",
+            prompt_version="v",
+            started_at=document.created_at,
+        )
+    )
+    db_session.commit()
+
+    service.reprocess(document_id, limits=LIMITS)
+    db_session.expire_all()
+
+    rebuilt = service.get(document_id)
+    assert rebuilt.id == document_id
+    assert [p.text for p in rebuilt.pages] == list(SAMPLE_LEASE_PAGES)
+    assert db_session.query(Chunk).filter_by(document_id=document_id).count() == 4
+    assert db_session.query(LeaseAnalysis).filter_by(document_id=document_id).count() == 0
+    assert embeddings.statuses([document_id])[document_id] == "complete"

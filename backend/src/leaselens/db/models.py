@@ -158,6 +158,8 @@ class LeaseAnalysis(Base):
     prompt_version: Mapped[str] = mapped_column(String(32))
     # AnalysisResult as JSON (leaselens.analysis.schema), once complete.
     result: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # AnalysisProgress as JSON while running (which step it is on), for the interface.
+    progress: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     error: Mapped[str | None] = mapped_column(Text)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -165,3 +167,24 @@ class LeaseAnalysis(Base):
     __table_args__ = (
         CheckConstraint("status IN ('running', 'complete', 'failed')", name="status_valid"),
     )
+
+
+class QuestionRecord(Base):
+    """A question asked about a document and the answer given, so history survives a reload.
+    Stored locally like the lease itself, and deleted with it."""
+
+    __tablename__ = "questions"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), index=True
+    )
+    question: Mapped[str] = mapped_column(Text)
+    # The QuestionResponse exactly as it was returned (citations included).
+    answer: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # The user's rating of the answer ("up"/"down"), and an optional note on what was wrong.
+    feedback: Mapped[str | None] = mapped_column(String(4))
+    feedback_note: Mapped[str | None] = mapped_column(Text)
+
+    __table_args__ = (CheckConstraint("feedback IN ('up', 'down')", name="ck_questions_feedback"),)

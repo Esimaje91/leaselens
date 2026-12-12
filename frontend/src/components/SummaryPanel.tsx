@@ -4,7 +4,7 @@
  */
 import { useEffect, useState } from 'react'
 
-import { ApiError, api, type Analysis, type KeyTerm } from '../api/client'
+import { ApiError, api, type Analysis, type KeyTerm, type ReviewFlag } from '../api/client'
 import type { TextSpan } from '../lib/citations'
 import { ErrorMessage } from './Layout'
 import { LeaseQuote } from './LeaseQuote'
@@ -92,15 +92,7 @@ export function SummaryPanel({
   }
   const { analysis } = state
   if (analysis.status === 'running') {
-    return (
-      <div className="space-y-2 p-5" role="status">
-        <p className="font-bold">Reading the lease…</p>
-        <p className="text-muted">
-          Started {new Date(analysis.started_at).toLocaleTimeString()}. This usually takes two to
-          four minutes; you can ask questions meanwhile, though answers will wait their turn.
-        </p>
-      </div>
-    )
+    return <AnalysisRunning analysis={analysis} />
   }
   if (analysis.status === 'failed' || !analysis.result) {
     return (
@@ -117,6 +109,26 @@ export function SummaryPanel({
           <KeyTermCard key={term.key} term={term} onShow={onShow} />
         ))}
       </ol>
+      <section aria-labelledby="flags-heading" className="space-y-3">
+        <h2 id="flags-heading" className="text-xl font-bold">
+          Deadlines and blanks to check
+        </h2>
+        {analysis.result.flags.length === 0 ? (
+          <p className="text-muted">No deadlines, fees or empty blanks were found to point out.</p>
+        ) : (
+          <>
+            <p className="max-w-prose text-muted">
+              Deadlines and charges that fall on you, and parts of the form still left blank. Each
+              one quotes the lease; click a quote to see it on the page.
+            </p>
+            <ul className="space-y-4">
+              {analysis.result.flags.map((flag, i) => (
+                <FlagCard key={i} flag={flag} onShow={onShow} />
+              ))}
+            </ul>
+          </>
+        )}
+      </section>
       <p className="text-sm text-muted">
         Summarised by {analysis.model} on{' '}
         {new Date(analysis.completed_at ?? analysis.started_at).toLocaleDateString()}. Check
@@ -138,10 +150,68 @@ function StartButton({ onClick, label }: { onClick: () => void; label: string })
     <button
       type="button"
       onClick={onClick}
-      className="min-h-11 rounded-[var(--radius-sm)] bg-accent px-5 font-bold text-white transition-colors duration-150 hover:bg-accent-strong"
+      className="min-h-11 rounded-[var(--radius-sm)] bg-accent px-5 font-bold text-on-accent transition-colors duration-150 hover:bg-accent-strong"
     >
       {label}
     </button>
+  )
+}
+
+/** While the analysis runs: the step it is on, and placeholder cards in the final layout. */
+export function AnalysisRunning({ analysis }: { analysis: Analysis }) {
+  const step = analysis.progress
+  const stage =
+    step?.stage === 'clauses'
+      ? `Checking the clauses (group ${Math.min(step.done + 1, step.total)} of ${step.total})`
+      : 'Reading the key terms'
+  return (
+    <div className="space-y-4 px-5 py-5">
+      <div role="status" className="space-y-1">
+        <p className="font-bold">{stage}…</p>
+        <p className="text-sm text-muted">
+          Started {new Date(analysis.started_at).toLocaleTimeString()}. This usually takes two to
+          four minutes; you can ask questions meanwhile, though answers will wait their turn.
+        </p>
+      </div>
+      <ol aria-hidden className="space-y-4">
+        {[0, 1, 2].map((i) => (
+          <li
+            key={i}
+            className="space-y-3 rounded-[var(--radius-md)] bg-surface p-4 shadow-[0_0_0_1px_var(--color-line)]"
+          >
+            <div className="flex justify-between gap-4">
+              <div className="h-5 w-32 rounded-[var(--radius-sm)] bg-absent-soft" />
+              <div className="h-4 w-20 rounded-[var(--radius-sm)] bg-absent-soft" />
+            </div>
+            <div className="h-4 w-full max-w-prose rounded-[var(--radius-sm)] bg-absent-soft" />
+            <div className="h-4 w-2/3 rounded-[var(--radius-sm)] bg-absent-soft" />
+          </li>
+        ))}
+      </ol>
+    </div>
+  )
+}
+
+const FLAG_KIND: Record<ReviewFlag['category'], string> = {
+  deadline_or_penalty: 'Deadline or charge',
+  blank_or_incomplete: 'Still blank',
+}
+
+/** A deadline, charge or blank: the lease's own words, and a question the renter could ask. */
+export function FlagCard({ flag, onShow }: { flag: ReviewFlag; onShow: (s: TextSpan) => void }) {
+  const cited = flag.citations[0]
+  return (
+    <li className="space-y-2 rounded-[var(--radius-md)] bg-surface p-4 shadow-[0_0_0_1px_var(--color-line)]">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h3 className="text-lg font-bold">{flag.topic}</h3>
+        <p className="text-sm font-bold text-muted">{FLAG_KIND[flag.category]}</p>
+      </div>
+      {cited && <LeaseQuote quote={{ ...cited, text: flag.quote }} onShow={onShow} />}
+      <p className="max-w-prose">
+        <span className="font-bold">You could ask: </span>
+        {flag.question_to_ask}
+      </p>
+    </li>
   )
 }
 

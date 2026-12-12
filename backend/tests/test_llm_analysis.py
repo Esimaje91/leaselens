@@ -127,9 +127,9 @@ def test_analysis_matches_the_answer_key(
                 print(f"   notice [{term.key}]: {notice}")
         for flag in result.flags:
             sections = sorted({c.section_number or "-" for c in flag.citations})
-            print(f"   flag {flag.category} §{','.join(sections)}: {flag.reason}")
+            print(f"   flag {flag.category} §{','.join(sections)}: {flag.topic}: {flag.quote!r}")
         texts = [t.summary for t in result.key_terms] + [
-            f"{f.reason} {f.question_to_ask}" for f in result.flags
+            f"{f.topic} {f.question_to_ask}" for f in result.flags
         ]
         assert not [t for t in texts if legal_conclusion(t)]
         assert all(flag.citations for flag in result.flags)

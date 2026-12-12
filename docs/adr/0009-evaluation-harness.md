@@ -96,6 +96,26 @@ but its direction matches, and the whole lease was never worse on any question a
 0.875** (n = 16). The independent questions are harder. That is the bias the held-out set exists to
 expose, and it means the assistant-written numbers overstate real-world accuracy.
 
+### Re-measured on 2026-12-12 (after the abbreviation-splitting fix and re-processing)
+
+Same datasets, shipped settings (whole lease when it fits), all replies new (the fix changed the
+sentence text the model sees):
+
+| | Dev (82) | Test (72, held out) |
+|---|---|---|
+| Gold cited (answerable + partially) | 0.986 [0.96, 1.00] (was 1.000) | **0.984** [0.95, 1.00] (was 0.952) |
+| False abstentions | 0 | 0 |
+| Abstention recall (absent topics) | 7/8 (unchanged) | 10/10 |
+| Owner-written questions | (all in test) | **16/16** (was 0.875) |
+| Retrieval hit@3, hybrid + reranker (dev) | 0.946 (unchanged) | |
+
+The one dev miss (ga-32, "Can I have a pet?") mentions the pet-rules attachment in an uncited
+explanation and cites an unrelated clause; the abstention miss (hud-59) says no fee is stated but
+labels itself `partially_answered`. Both are model judgement, not extraction faults. On test, the
+fixes recovered the owner-written questions that fragmented sentences had broken. The test median
+latency in this run (13.7 s) is not comparable: another request shared the model during it (ADR 0014
+has clean timings).
+
 ## Consequences and known limitations
 
 - **The retrieval pipeline (ADRs 0005–0006) now mainly serves long leases and the search endpoint.**

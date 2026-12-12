@@ -47,6 +47,7 @@ interface UploadProps {
 export function UploadBox({ onUploaded, onError }: UploadProps) {
   const input = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
+  const [sent, setSent] = useState(0)
   const [dragging, setDragging] = useState(false)
 
   async function upload(file: File) {
@@ -59,8 +60,9 @@ export function UploadBox({ onUploaded, onError }: UploadProps) {
       return
     }
     setBusy(true)
+    setSent(0)
     try {
-      await api.uploadDocument(file)
+      await api.uploadDocument(file, setSent)
       onUploaded()
     } catch (e) {
       onError(e instanceof ApiError ? e.message : 'The upload failed.')
@@ -86,14 +88,26 @@ export function UploadBox({ onUploaded, onError }: UploadProps) {
         if (file) void upload(file)
       }}
     >
-      <p className="mb-4 font-lease text-xl">
-        {busy ? 'Reading your lease…' : 'Drop your lease here, or'}
+      <p className="mb-4 font-lease text-xl" role={busy ? 'status' : undefined}>
+        {!busy
+          ? 'Drop your lease here, or'
+          : sent < 1
+            ? `Uploading… ${Math.round(sent * 100)}%`
+            : 'Reading your lease…'}
       </p>
+      {busy && sent < 1 && (
+        <progress
+          value={sent}
+          max={1}
+          aria-label="Upload progress"
+          className="mx-auto mb-4 block h-2 w-full max-w-xs accent-accent"
+        />
+      )}
       <button
         type="button"
         disabled={busy}
         onClick={() => input.current?.click()}
-        className="min-h-11 rounded-[var(--radius-sm)] bg-accent px-5 font-bold text-white transition-colors duration-150 hover:bg-accent-strong disabled:opacity-50"
+        className="min-h-11 rounded-[var(--radius-sm)] bg-accent px-5 font-bold text-on-accent transition-colors duration-150 hover:bg-accent-strong disabled:opacity-50"
       >
         Choose a PDF
       </button>

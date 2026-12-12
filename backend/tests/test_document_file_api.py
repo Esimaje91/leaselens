@@ -120,3 +120,45 @@ def test_highlight_errors(db_client: TestClient, database: Engine) -> None:
         )
     stale = _highlight(db_client, document_id, 1, 0, 5)
     assert (stale.status_code, stale.json()["error"]["code"]) == (409, "stored_text_mismatch")
+
+
+def _rotated_or_cropped_pdf(*, rotation: int = 0, crop: bool = False) -> bytes:
+    document = pymupdf.open()
+    page = document.new_page(width=595, height=842)
+    page.insert_text((72, 100), "1. Rent. Rent is due on the first of the month.")
+    if crop:
+        page.set_cropbox(pymupdf.Rect(50, 50, 545, 792))
+    page.set_rotation(rotation)
+    data: bytes = document.tobytes()
+    return data
+
+
+def test_highlight_follows_page_rotation(db_client: TestClient) -> None:
+    data = _rotated_or_cropped_pdf(rotation=90)
+    document_id = _upload(db_client, data, "rotated.pdf")
+    text_ = db_client.get(f"{URL}/{document_id}").json()["pages"][0]["text"]
+    start = text_.index("Rent is due")
+
+    body = _highlight(db_client, document_id, 1, start, len(text_)).json()
+
+    [rect] = body["rects"]
+    assert (body["width"], body["height"]) == (842.0, 595.0)  # as displayed: landscape
+    assert rect["y1"] - rect["y0"] > rect["x1"] - rect["x0"]  # the line now runs top to bottom
+    # Mapping back to the unrotated page lands exactly on the cited words.
+    page = pymupdf.open(stream=data)[0]
+    back = pymupdf.Rect(rect["x0"], rect["y0"], rect["x1"], rect["y1"]) * page.derotation_matrix
+    back.normalize()
+    words = [w[4] for w in page.get_text("words") if pymupdf.Rect(w[:4]).intersects(back)]
+    assert " ".join(words) == "Rent is due on the first of the month."
+
+
+def test_highlight_is_relative_to_the_visible_area(db_client: TestClient) -> None:
+    data = _rotated_or_cropped_pdf(crop=True)
+    document_id = _upload(db_client, data, "cropped.pdf")
+    text_ = db_client.get(f"{URL}/{document_id}").json()["pages"][0]["text"]
+
+    body = _highlight(db_client, document_id, 1, 0, len(text_)).json()
+
+    [rect] = body["rects"]
+    assert (body["width"], body["height"]) == (495.0, 742.0)  # the crop box, not the paper
+    assert 20 < rect["x0"] < 25  # 72 on the paper minus the 50-point crop offset

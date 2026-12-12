@@ -117,6 +117,17 @@ def test_filled_form_values_replace_the_blanks_they_sit_on() -> None:
     ]
 
 
+def test_leftover_blanks_after_a_filled_value_are_dropped() -> None:
+    # The value fills the first run; the second run (a continuation field left empty) goes too,
+    # but a blank after other words ("and pays ____") is a separate question and stays.
+    lines = ["Utilities included: __________ ______________ (see 3a) and pays ______."]
+    data = make_fillable_pdf(lines, {0: "ALL"}, over_blank=True)
+
+    [page] = extract_pdf_document(data, filename="f.pdf", limits=LIMITS).pages
+
+    assert page.text == "Utilities included: ALL (see 3a) and pays ______."
+
+
 def test_filled_form_values_off_any_blank_go_after_the_nearest_line() -> None:
     lines = [
         "1. Parties. The Landlord is ____________",

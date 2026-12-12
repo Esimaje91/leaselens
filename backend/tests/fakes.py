@@ -5,7 +5,14 @@ import re
 from collections.abc import Sequence
 from typing import Any
 
-from leaselens.llm.base import LLMUnavailableError, LLMUsage, StructuredResponse, T
+from leaselens.llm.base import (
+    JsonStream,
+    LLMOutputError,
+    LLMUnavailableError,
+    LLMUsage,
+    StructuredResponse,
+    T,
+)
 from leaselens.retrieval.embeddings import EmbeddingError, HashingEmbedder
 from leaselens.retrieval.rerank import RerankError
 
@@ -68,6 +75,51 @@ class ScriptedChatModel:
         )
 
 
+class StreamingScriptedChatModel(ScriptedChatModel):
+    """Streams the scripted reply in pieces of ``piece`` characters, like Ollama. Records how many
+    pieces were sent and whether the stream was closed."""
+
+    def __init__(self, answer: dict[str, Any], *, piece: int = 7) -> None:
+        super().__init__(answer, model_id="test/streaming")
+        self._piece = piece
+        self.pieces_sent = 0
+        self.closed = False
+
+    def stream_json(self, *, system: str, user: str, schema: type[T]) -> JsonStream[T]:
+        response = self.complete_json(system=system, user=user, schema=schema)
+        text = response.value.model_dump_json()
+        try:
+            for start in range(0, len(text), self._piece):
+                self.pieces_sent += 1
+                yield text[start : start + self._piece]
+        finally:
+            self.closed = True
+        return response
+
+
+class FollowUpChatModel(StreamingScriptedChatModel):
+    """Rewrites follow-ups to ``rewrite`` (or fails the rewrite if it is None), and answers
+    questions with the scripted answer. Records the system prompt of every request."""
+
+    def __init__(self, answer: dict[str, Any], rewrite: str | None) -> None:
+        super().__init__(answer)
+        self._rewrite = rewrite
+        self.systems: list[str] = []
+
+    def complete_json(self, *, system: str, user: str, schema: type[T]) -> StructuredResponse[T]:
+        self.systems.append(system)
+        if "question" in schema.model_fields and "statements" not in schema.model_fields:
+            self.prompts.append(user)
+            if self._rewrite is None:
+                raise LLMOutputError("The model's reply did not match the expected format.")
+            return StructuredResponse(
+                value=schema.model_validate({"question": self._rewrite}),
+                model=self.model_id,
+                usage=LLMUsage(prompt_tokens=50, output_tokens=10, duration_ms=3),
+            )
+        return super().complete_json(system=system, user=user, schema=schema)
+
+
 class FailingChatModel(ScriptedChatModel):
     def check(self) -> str | None:
         return "The local AI (Ollama) isn't running. Open the Ollama app."
@@ -78,7 +130,7 @@ class FailingChatModel(ScriptedChatModel):
 
 class AnalysisChatModel(ScriptedChatModel):
     """Answers key-term requests as 'stated' citing the first sentence, and flag requests with one
-    valid flag plus one stating a legal conclusion (which validation must drop)."""
+    valid flag plus one misquoting the lease with a legal conclusion (validation drops it)."""
 
     def __init__(self) -> None:
         super().__init__({}, model_id="test/analysis")
@@ -88,18 +140,23 @@ class AnalysisChatModel(ScriptedChatModel):
         match = re.search(r"\[(\d+\.\d+)\]", user)
         first = match.group(1) if match else "0.0"
         if "flags" in schema.model_fields:
+            pays = re.search(r"\[(\d+\.\d+)\] [^\n]*Tenant shall pay", user)
             answer: dict[str, Any] = {
                 "flags": [
                     {
                         "category": "deadline_or_penalty",
-                        "sentence_ids": [first],
-                        "reason": "A deadline applies.",
-                        "question_to_ask": "What happens if I miss it?",
+                        "sentence_id": pays.group(1) if pays else first,
+                        "quote": "Tenant shall pay",
+                        "who_must_act": "tenant",
+                        "topic": "Monthly rent payment",
+                        "question_to_ask": "What happens if I pay late?",
                     },
                     {
-                        "category": "one_sided",
-                        "sentence_ids": [first],
-                        "reason": "This clause is illegal.",
+                        "category": "deadline_or_penalty",
+                        "sentence_id": first,
+                        "quote": "This clause is illegal",
+                        "who_must_act": "tenant",
+                        "topic": "Illegal clause",
                         "question_to_ask": "Why?",
                     },
                 ]

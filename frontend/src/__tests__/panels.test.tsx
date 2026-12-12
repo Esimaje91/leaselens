@@ -1,11 +1,21 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { ApiError, api, type Analysis, type Answer, type KeyTerm } from '../api/client'
+import {
+  ApiError,
+  api,
+  type Analysis,
+  type Answer,
+  type AnswerEvent,
+  type KeyTerm,
+  type ReviewFlag,
+  type SavedQuestion,
+} from '../api/client'
 import { AnswerView } from '../components/AnswerView'
 import { AskPanel } from '../components/AskPanel'
-import { KeyTermCard, POLL_MS, SummaryPanel } from '../components/SummaryPanel'
+import { FlagCard, KeyTermCard, POLL_MS, SummaryPanel } from '../components/SummaryPanel'
+import { answerAsText } from '../lib/answers'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -55,20 +65,50 @@ function answer(overrides: Partial<Answer> = {}): Answer {
 }
 
 describe('AnswerView', () => {
-  it('keeps what the lease says apart from the explanation, and quotes the lease', async () => {
+  it('keeps what the lease says apart from the explanation, with numbered sources', async () => {
     const onShow = vi.fn()
     render(<AnswerView answer={answer()} onShow={onShow} />)
 
     expect(screen.getByText('The lease answers this.')).toBeInTheDocument()
-    const leaseSays = screen.getByRole('region', { name: 'What the lease says' })
-    expect(within(leaseSays).getByText('Pets need written permission.')).toHaveClass('font-lease')
-    const explanation = screen.getByRole('region', { name: 'Explanation' })
-    expect(explanation).toHaveTextContent('LeaseLens: Ask the landlord before you move in.')
+    const leaseSays = screen.getByText(/Pets need written permission\./).closest('p')
+    expect(leaseSays).toHaveClass('font-lease')
+    expect(leaseSays).toHaveTextContent('The lease says: Pets need written permission.1')
+    expect(screen.getByText(/Ask the landlord/).closest('p')).toHaveTextContent(
+      'LeaseLens: Ask the landlord before you move in.',
+    )
 
+    const chip = screen.getByRole('button', {
+      name: 'Source 1: Clause 13, page 2. Show in the lease',
+    })
+    await userEvent.hover(chip)
+    expect(screen.getByRole('tooltip')).toHaveTextContent(
+      'The Tenant may keep one cat with written permission.',
+    )
+    await userEvent.click(chip)
+    expect(onShow).toHaveBeenCalledWith(CITE)
+
+    await userEvent.click(screen.getByText('Sources (1)'))
     const quote = screen.getByRole('button', { name: 'Show in the lease: Clause 13, page 2' })
     expect(quote).toHaveTextContent('The Tenant may keep one cat with written permission.')
-    await userEvent.click(quote)
-    expect(onShow).toHaveBeenCalledWith(CITE)
+  })
+
+  it('numbers each cited sentence once, in order of first citation', () => {
+    const other = { ...CITE, sentence_id: '4.1', section_number: '4' }
+    render(
+      <AnswerView
+        answer={answer({
+          statements: [
+            { text: 'A.', kind: 'lease_says', verified: true, citations: [CITE, other] },
+            { text: 'B.', kind: 'lease_says', verified: true, citations: [other] },
+          ],
+        })}
+        onShow={vi.fn()}
+      />,
+    )
+    const names = screen
+      .getAllByRole('button', { name: /^Source/ })
+      .map((b) => b.getAttribute('aria-label')?.slice(0, 8))
+    expect(names).toEqual(['Source 1', 'Source 2', 'Source 2'])
   })
 
   it('never shows an unverified claim as what the lease says', () => {
@@ -102,23 +142,190 @@ describe('AnswerView', () => {
   })
 })
 
+describe('answerAsText', () => {
+  it('copies the answer with its quotes and the disclaimer', () => {
+    expect(answerAsText('Can I have a cat?', answer())).toBe(
+      [
+        'Can I have a cat?',
+        '',
+        'The lease answers this.',
+        'Pets need written permission. [1]',
+        'LeaseLens: Ask the landlord before you move in.',
+        '',
+        'Sources:',
+        '[1] “The Tenant may keep one cat with written permission.” (Clause 13, page 2)',
+        '',
+        'not legal advice',
+      ].join('\n'),
+    )
+  })
+})
+
+const NO_HISTORY = { document_id: 'doc-1', items: [] }
+
+function saved(overrides: Partial<SavedQuestion> = {}): SavedQuestion {
+  return {
+    id: 'q1',
+    question: 'Earlier question?',
+    answer: answer(),
+    asked_at: '2026-12-12T10:00:00Z',
+    feedback: null,
+    feedback_note: null,
+    ...overrides,
+  }
+}
+
+/** A fake askStream: sends the events, then resolves when `finish` is called. */
+function scriptedStream() {
+  let finish: (value: SavedQuestion) => void = () => {}
+  let send: (e: AnswerEvent) => void = () => {}
+  let signal: AbortSignal | undefined
+  const spy = vi.spyOn(api, 'askStream').mockImplementation((_id, _question, onEvent, abort) => {
+    send = onEvent
+    signal = abort
+    return new Promise((resolve, reject) => {
+      finish = resolve
+      abort?.addEventListener('abort', () =>
+        reject(new DOMException('The user aborted a request.', 'AbortError')),
+      )
+    })
+  })
+  return {
+    spy,
+    send: (e: AnswerEvent) => act(() => send(e)),
+    finish: (value: SavedQuestion) => act(async () => finish(value)),
+    aborted: () => signal?.aborted,
+  }
+}
+
+const STATEMENT = answer().statements[0]!
+
 describe('AskPanel', () => {
-  it('asks a question and shows the answer under it', async () => {
-    const ask = vi.spyOn(api, 'ask').mockResolvedValue(answer())
+  it('shows saved questions when it opens, and can clear them', async () => {
+    vi.spyOn(api, 'questionHistory').mockResolvedValue({
+      document_id: 'doc-1',
+      items: [saved()],
+    })
+    const clear = vi.spyOn(api, 'clearQuestionHistory').mockResolvedValue(undefined)
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
     render(<AskPanel documentId="doc-1" onShow={vi.fn()} />)
 
-    await userEvent.type(screen.getByLabelText('Your question'), 'Can I have a cat?')
-    await userEvent.click(screen.getByRole('button', { name: 'Ask' }))
+    expect(await screen.findByRole('heading', { name: 'Earlier question?' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Clear history' }))
 
-    expect(ask).toHaveBeenCalledWith('doc-1', 'Can I have a cat?')
-    expect(await screen.findByRole('heading', { name: 'Can I have a cat?' })).toBeInTheDocument()
-    expect(screen.getByLabelText('Your question')).toHaveValue('')
+    expect(clear).toHaveBeenCalledWith('doc-1')
+    expect(screen.queryByRole('heading', { name: 'Earlier question?' })).not.toBeInTheDocument()
   })
 
-  it('offers example questions and shows errors from the server', async () => {
-    vi.spyOn(api, 'ask').mockRejectedValue(
+  it('streams the answer statement by statement, then offers the actions', async () => {
+    vi.spyOn(api, 'questionHistory').mockResolvedValue(NO_HISTORY)
+    const stream = scriptedStream()
+    render(<AskPanel documentId="doc-1" onShow={vi.fn()} />)
+
+    await userEvent.type(screen.getByLabelText('Your question'), 'Can I have a cat?{Enter}')
+
+    expect(stream.spy.mock.calls[0]?.slice(0, 2)).toEqual(['doc-1', 'Can I have a cat?'])
+    expect(screen.getByRole('heading', { name: 'Can I have a cat?' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Your question')).toHaveValue('')
+    stream.send({ type: 'stage', stage: 'reading', pages: 14, context: 'whole_lease' })
+    expect(screen.getByText('Reading the 14-page lease…')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument()
+
+    stream.send({ type: 'status', status: 'answered' })
+    stream.send({ type: 'statement', statement: STATEMENT })
+    expect(screen.getByText('The lease answers this.')).toBeInTheDocument()
+    expect(screen.getByText(/Pets need written permission/)).toBeInTheDocument()
+    expect(screen.getByText('Writing the answer…')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Copy' })).not.toBeInTheDocument()
+
+    await stream.finish(saved({ question: 'Can I have a cat?' }))
+    expect(screen.getByText(/Ask the landlord/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Ask' })).toBeInTheDocument()
+  })
+
+  it('stops an answer being written, and says it was not saved', async () => {
+    vi.spyOn(api, 'questionHistory').mockResolvedValue(NO_HISTORY)
+    const stream = scriptedStream()
+    render(<AskPanel documentId="doc-1" onShow={vi.fn()} />)
+    await userEvent.type(screen.getByLabelText('Your question'), 'Pets?{Enter}')
+    stream.send({ type: 'statement', statement: STATEMENT })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Stop' }))
+
+    expect(stream.aborted()).toBe(true)
+    expect(await screen.findByText(/Stopped\. This answer is incomplete/)).toBeInTheDocument()
+    expect(screen.getByText(/Pets need written permission/)).toBeInTheDocument() // what arrived stays
+  })
+
+  it('Shift+Enter starts a new line instead of asking', async () => {
+    vi.spyOn(api, 'questionHistory').mockResolvedValue(NO_HISTORY)
+    const stream = scriptedStream()
+    render(<AskPanel documentId="doc-1" onShow={vi.fn()} />)
+
+    await userEvent.type(
+      screen.getByLabelText('Your question'),
+      'Line one{Shift>}{Enter}{/Shift}two',
+    )
+
+    expect(stream.spy).not.toHaveBeenCalled()
+    expect(screen.getByLabelText('Your question')).toHaveValue('Line one\ntwo')
+  })
+
+  it('rates an answer and keeps a note on a thumbs-down', async () => {
+    vi.spyOn(api, 'questionHistory').mockResolvedValue({ document_id: 'doc-1', items: [saved()] })
+    const rate = vi
+      .spyOn(api, 'rateAnswer')
+      .mockImplementation(async (_d, _q, feedback, note) =>
+        saved({ feedback, feedback_note: note ?? null }),
+      )
+    render(<AskPanel documentId="doc-1" onShow={vi.fn()} />)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Not helpful' }))
+    expect(rate).toHaveBeenLastCalledWith('doc-1', 'q1', 'down', undefined)
+    expect(screen.getByRole('button', { name: 'Not helpful' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    await userEvent.type(screen.getByLabelText('What was wrong? (optional)'), 'Wrong clause')
+    await userEvent.click(screen.getByRole('button', { name: 'Save note' }))
+
+    expect(rate).toHaveBeenLastCalledWith('doc-1', 'q1', 'down', 'Wrong clause')
+  })
+
+  it('sends this conversation as context for a follow-up, never older history', async () => {
+    vi.spyOn(api, 'questionHistory').mockResolvedValue({ document_id: 'doc-1', items: [saved()] })
+    const stream = scriptedStream()
+    render(<AskPanel documentId="doc-1" onShow={vi.fn()} />)
+    await screen.findByRole('heading', { name: 'Earlier question?' })
+
+    await userEvent.type(screen.getByLabelText('Your question'), 'Can I have a cat?{Enter}')
+    expect(stream.spy.mock.calls[0]?.[4]).toEqual([]) // saved history is not context
+    await stream.finish(saved({ id: 'q2', question: 'Can I have a cat?' }))
+
+    await userEvent.type(screen.getByLabelText('Your question'), 'Is there a fee?{Enter}')
+    expect(stream.spy.mock.calls[1]?.[4]).toEqual([
+      {
+        question: 'Can I have a cat?',
+        answer: 'Pets need written permission. Ask the landlord before you move in.',
+      },
+    ])
+    stream.send({ type: 'stage', stage: 'understanding' })
+    expect(screen.getByText('Working out what your follow-up refers to…')).toBeInTheDocument()
+    stream.send({ type: 'rewritten', question: 'Is there a fee for having a cat?' })
+    expect(screen.getByText('Is there a fee for having a cat?')).toBeInTheDocument()
+    await stream.finish(saved({ id: 'q3', question: 'Is there a fee?' }))
+
+    await userEvent.click(screen.getByRole('button', { name: 'New conversation' }))
+    await userEvent.type(screen.getByLabelText('Your question'), 'Who fixes the boiler?{Enter}')
+    expect(stream.spy.mock.calls[2]?.[4]).toEqual([])
+  })
+
+  it('asks again as a new entry, and offers examples and shows errors', async () => {
+    vi.spyOn(api, 'questionHistory').mockResolvedValue(NO_HISTORY)
+    vi.spyOn(api, 'askStream').mockRejectedValue(
       new ApiError(
-        503,
+        0,
         'llm_unavailable',
         'Cannot reach the local Ollama server. Start the Ollama app.',
       ),
@@ -128,6 +335,8 @@ describe('AskPanel', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Can I have a pet?' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Start the Ollama app')
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findAllByRole('heading', { name: 'Can I have a pet?' })).toHaveLength(2)
   })
 })
 
@@ -176,26 +385,74 @@ describe('KeyTermCard', () => {
   })
 })
 
+describe('FlagCard', () => {
+  it('shows the lease’s words, the kind of flag and a question to ask', async () => {
+    const onShow = vi.fn()
+    const flag: ReviewFlag = {
+      category: 'deadline_or_penalty',
+      topic: 'Late rent fee',
+      quote: 'a $25 late fee',
+      question_to_ask: 'Is there a grace period?',
+      citations: [CITE],
+    }
+    render(
+      <ul>
+        <FlagCard flag={flag} onShow={onShow} />
+      </ul>,
+    )
+
+    expect(screen.getByRole('heading', { name: 'Late rent fee' })).toBeInTheDocument()
+    expect(screen.getByText('Deadline or charge')).toBeInTheDocument()
+    expect(screen.getByText(/You could ask:/).closest('p')).toHaveTextContent(
+      'You could ask: Is there a grace period?',
+    )
+    const quote = screen.getByRole('button', { name: 'Show in the lease: Clause 13, page 2' })
+    expect(quote).toHaveTextContent('a $25 late fee')
+    await userEvent.click(quote)
+    expect(onShow).toHaveBeenCalledWith(
+      expect.objectContaining({ page_start: 2, start_offset: 10 }),
+    )
+  })
+})
+
 describe('SummaryPanel', () => {
+  it('says so when no deadlines or blanks were found', async () => {
+    vi.spyOn(api, 'getAnalysis').mockResolvedValue(analysis('complete', [TERM]))
+    render(<SummaryPanel documentId="doc-1" onShow={vi.fn()} />)
+
+    expect(
+      await screen.findByRole('heading', { name: 'Deadlines and blanks to check' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/No deadlines, fees or empty blanks/)).toBeInTheDocument()
+  })
+
   it('starts an analysis, polls while it runs, then shows the key terms', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const get = vi
       .spyOn(api, 'getAnalysis')
       .mockRejectedValueOnce(new ApiError(404, 'analysis_not_found', 'Not analysed.'))
+      .mockResolvedValueOnce({
+        ...analysis('running'),
+        progress: { stage: 'clauses', done: 2, total: 9 },
+      })
       .mockResolvedValueOnce(analysis('complete', [TERM]))
     const start = vi.spyOn(api, 'startAnalysis').mockResolvedValue(analysis('running'))
     render(<SummaryPanel documentId="doc-1" onShow={vi.fn()} />)
 
     await userEvent.click(await screen.findByRole('button', { name: 'Summarise this lease' }))
     expect(start).toHaveBeenCalledWith('doc-1', false)
-    expect(await screen.findByText('Reading the lease…')).toBeInTheDocument()
+    expect(await screen.findByText('Reading the key terms…')).toBeInTheDocument()
 
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(POLL_MS)
+    })
+    expect(await screen.findByText('Checking the clauses (group 3 of 9)…')).toBeInTheDocument()
     await act(async () => {
       await vi.advanceTimersByTimeAsync(POLL_MS)
     })
 
     expect(await screen.findByRole('heading', { name: 'Rent' })).toBeInTheDocument()
-    expect(get).toHaveBeenCalledTimes(2)
+    expect(get).toHaveBeenCalledTimes(3)
     expect(screen.getByText(/Summarised by qwen3.5:9b/)).toBeInTheDocument()
   })
 

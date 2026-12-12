@@ -11,13 +11,16 @@ answering from a truncated lease.
 import json
 import logging
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 import httpx
 import ollama
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from leaselens.llm.base import (
+    JsonStream,
     LLMOutputError,
     LLMUnavailableError,
     LLMUsage,
@@ -64,26 +67,67 @@ class OllamaChatModel:
         return None
 
     def complete_json(self, *, system: str, user: str, schema: type[T]) -> StructuredResponse[T]:
-        json_schema = schema.model_json_schema()
-        messages = [
-            # Ollama recommends also stating the schema in the prompt to ground the reply.
-            {
-                "role": "system",
-                "content": f"{system}\n\nReply with JSON matching this schema:\n"
-                f"{json.dumps(json_schema)}",
-            },
-            {"role": "user", "content": user},
-        ]
         started = time.perf_counter()
+        with self._errors():
+            response = self._client.chat(**self._request(system, schema, user))
+        return self._finish(
+            schema,
+            response.message.content or "",
+            prompt_tokens=response.prompt_eval_count or 0,
+            output_tokens=response.eval_count or 0,
+            done_reason=response.done_reason,
+            started=started,
+        )
+
+    def stream_json(self, *, system: str, user: str, schema: type[T]) -> JsonStream[T]:
+        started = time.perf_counter()
+        parts: list[str] = []
+        last: Any = None
+        chunks: Any = None
         try:
-            response = self._client.chat(
-                model=self._model,
-                messages=messages,
-                format=json_schema,
-                think=self._think,
-                options={"temperature": 0, "num_ctx": self._num_ctx},
-                keep_alive=self._keep_alive,
-            )
+            with self._errors():
+                chunks = self._client.chat(**self._request(system, schema, user), stream=True)
+                for chunk in chunks:
+                    last = chunk
+                    if delta := chunk.message.content:
+                        parts.append(delta)
+                        yield delta
+        finally:
+            if chunks is not None and hasattr(chunks, "close"):
+                chunks.close()  # closes the HTTP stream, which makes Ollama stop generating
+        return self._finish(
+            schema,
+            "".join(parts),
+            prompt_tokens=(last.prompt_eval_count if last else 0) or 0,
+            output_tokens=(last.eval_count if last else 0) or 0,
+            done_reason=last.done_reason if last else None,
+            started=started,
+        )
+
+    def _request(self, system: str, schema: type[BaseModel], user: str) -> dict[str, Any]:
+        json_schema = schema.model_json_schema()
+        return {
+            "model": self._model,
+            "messages": [
+                # Ollama recommends also stating the schema in the prompt to ground the reply.
+                {
+                    "role": "system",
+                    "content": f"{system}\n\nReply with JSON matching this schema:\n"
+                    f"{json.dumps(json_schema)}",
+                },
+                {"role": "user", "content": user},
+            ],
+            "format": json_schema,
+            "think": self._think,
+            "options": {"temperature": 0, "num_ctx": self._num_ctx},
+            "keep_alive": self._keep_alive,
+        }
+
+    @contextmanager
+    def _errors(self) -> Iterator[None]:
+        """Ollama client errors as LLMUnavailableError."""
+        try:
+            yield
         except ConnectionError as exc:
             raise LLMUnavailableError(
                 "Cannot reach the local Ollama server. Start the Ollama app and try again."
@@ -97,9 +141,19 @@ class OllamaChatModel:
         except httpx.TimeoutException as exc:
             raise LLMUnavailableError("The local model did not answer in time.") from exc
 
+    def _finish(
+        self,
+        schema: type[T],
+        content: str,
+        *,
+        prompt_tokens: int,
+        output_tokens: int,
+        done_reason: str | None,
+        started: float,
+    ) -> StructuredResponse[T]:
         usage = LLMUsage(
-            prompt_tokens=response.prompt_eval_count or 0,
-            output_tokens=response.eval_count or 0,
+            prompt_tokens=prompt_tokens,
+            output_tokens=output_tokens,
             duration_ms=round((time.perf_counter() - started) * 1000),
         )
         logger.info(
@@ -114,10 +168,10 @@ class OllamaChatModel:
                 f"The prompt ({usage.prompt_tokens} tokens) filled the model's context window "
                 f"({self._num_ctx}); Ollama would have truncated it. Raise LEASELENS_LLM_NUM_CTX."
             )
-        if response.done_reason == "length":
+        if done_reason == "length":
             raise LLMOutputError("The model's reply was cut off by the length limit.")
         try:
-            value = schema.model_validate_json(response.message.content or "")
+            value = schema.model_validate_json(content)
         except ValidationError as exc:
             raise LLMOutputError("The model's reply did not match the expected format.") from exc
         return StructuredResponse(value=value, model=self._model, usage=usage)

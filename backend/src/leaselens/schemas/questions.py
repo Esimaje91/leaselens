@@ -1,6 +1,7 @@
 """API schemas for asking questions about a document."""
 
 import uuid
+from datetime import datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints
@@ -15,10 +16,26 @@ DISCLAIMER = (
 )
 
 
+class PreviousExchange(BaseModel):
+    question: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)
+    ]
+    answer: Annotated[str, StringConstraints(strip_whitespace=True, max_length=4000)] = Field(
+        description="The answer's text, used only to understand what a follow-up refers to."
+    )
+
+
 class QuestionRequest(BaseModel):
     question: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)
     ]
+    previous: list[PreviousExchange] = Field(
+        default_factory=list,
+        max_length=3,
+        description="Earlier exchanges of this conversation, oldest first (at most 3). If given, "
+        "the question is first rewritten to stand on its own; the answer still comes only "
+        "from the lease.",
+    )
 
 
 class CitationResponse(BaseModel):
@@ -54,6 +71,11 @@ class UsageResponse(BaseModel):
 
 class QuestionResponse(BaseModel):
     document_id: uuid.UUID
+    asked_as: str | None = Field(
+        default=None,
+        description="The question as answered, when a follow-up was rewritten to stand on its "
+        "own; null otherwise.",
+    )
     status: AnswerStatus
     grounded: bool = Field(description="True if at least one statement cites the lease.")
     statements: list[StatementResponse]
@@ -67,3 +89,24 @@ class QuestionResponse(BaseModel):
     retrievers: list[Retriever] = Field(description="Search methods used; empty for whole_lease.")
     usage: UsageResponse | None
     disclaimer: str = DISCLAIMER
+
+
+class SavedQuestion(BaseModel):
+    id: uuid.UUID
+    question: str
+    answer: QuestionResponse
+    asked_at: datetime
+    feedback: Literal["up", "down"] | None = Field(description="The user's rating, if any.")
+    feedback_note: str | None
+
+
+class FeedbackRequest(BaseModel):
+    feedback: Literal["up", "down"] | None = Field(description="null removes the rating.")
+    note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)] | None = Field(
+        default=None, description="What was wrong (kept only with a thumbs-down)."
+    )
+
+
+class QuestionHistoryResponse(BaseModel):
+    document_id: uuid.UUID
+    items: list[SavedQuestion] = Field(description="Oldest first.")

@@ -13,7 +13,7 @@ import subprocess
 import time
 import uuid
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -35,11 +35,12 @@ from leaselens.ingestion.validation import UploadLimits
 from leaselens.llm.ollama_model import OllamaChatModel
 from leaselens.qa.grounding import AnswerStatus, StatementKind
 from leaselens.qa.prompts import QA_PROMPT_VERSION
+from leaselens.qa.rewrite import REWRITE_PROMPT_VERSION, Exchange
 from leaselens.retrieval.embeddings import Embedder, FastEmbedEmbedder
 from leaselens.retrieval.rerank import FastEmbedReranker
 from leaselens.services.document_service import DocumentService
 from leaselens.services.embedding_service import EmbeddingService
-from leaselens.services.question_service import QuestionService
+from leaselens.services.question_service import QuestionAnswer, QuestionService, StatementReady
 from leaselens.services.search_service import SearchMode, SearchService
 from leaselens.storage.file_store import LocalFileStore
 
@@ -173,7 +174,10 @@ def run_qa(
     cache_dir: Path,
     limit: int | None = None,
     progress: Callable[[int, int], None] | None = None,
+    context_questions: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
+    """``context_questions``: question id -> an earlier question. That question is asked first
+    and its exchange passed as conversation context (follow-ups, or a context-robustness check)."""
     chat = CachingChatModel(
         OllamaChatModel(
             model,
@@ -195,8 +199,13 @@ def run_qa(
     questions = dataset.select(split)[:limit]
     records = []
     for index, q in enumerate(questions, start=1):
+        previous: tuple[Exchange, ...] = ()
+        first = (context_questions or {}).get(q.id)
+        if first is not None:
+            earlier = service.ask(ctx.documents[q.lease], first)
+            previous = (Exchange(first, answer_text(earlier)),)
         started = time.perf_counter()
-        result = service.ask(ctx.documents[q.lease], q.question)
+        result = service.ask(ctx.documents[q.lease], q.question, previous)
         chunk_label = {s.chunk.id: s.chunk.section_number or PREAMBLE for s in result.sources}
         statements: list[dict[str, Any]] = [
             {
@@ -221,6 +230,8 @@ def run_qa(
                 ),
                 "statements": statements,
                 "invalid_citations": result.answer.invalid_citations,
+                "first": first,
+                "asked_as": result.asked_as,
                 "notices": list(result.notices),
                 "prompt_tokens": result.usage.prompt_tokens if result.usage else 0,
                 "output_tokens": result.usage.output_tokens if result.usage else 0,
@@ -231,23 +242,101 @@ def run_qa(
         )
         if progress:
             progress(index, len(questions))
+    summary = qa_summary(records)
+    if context_questions:
+        summary["rewritten_rate"] = round(mean([1.0 if r["asked_as"] else 0.0 for r in records]), 3)
     return {
         "records": records,
-        "summary": qa_summary(records),
+        "summary": summary,
         "cache": {"hits": chat.hits, "misses": chat.misses},
         "prompt_version": QA_PROMPT_VERSION,
+        "rewrite_prompt_version": REWRITE_PROMPT_VERSION,
     }
 
 
+def run_streaming(
+    ctx: Context,
+    dataset: Dataset,
+    split: str,
+    *,
+    model: str,
+    limit: int | None = None,
+    progress: Callable[[int, int], None] | None = None,
+) -> dict[str, Any]:
+    """How long a reader waits: time to the first streamed statement versus the whole answer.
+    Uncached on purpose (a cached reply has no timing); the model is warmed up first so the first
+    question doesn't pay for loading it."""
+    chat = OllamaChatModel(
+        model,
+        host=ctx.settings.ollama_host,
+        num_ctx=ctx.settings.llm_num_ctx,
+        timeout_seconds=ctx.settings.llm_timeout_seconds,
+    )
+    service = QuestionService(ctx.session, SearchService(ctx.session, embedder=ctx.embedder), chat)
+    questions = [q for q in dataset.select(split) if q.answerable][:limit]
+    if questions:
+        service.ask(ctx.documents[questions[0].lease], "Warm-up: what is this document?")
+    records: list[dict[str, Any]] = []
+    for index, q in enumerate(questions, start=1):
+        started = time.perf_counter()
+        first_ms: int | None = None
+        statements = 0
+        for event in service.ask_stream(ctx.documents[q.lease], q.question):
+            if isinstance(event, StatementReady):
+                statements += 1
+                if first_ms is None:
+                    first_ms = round((time.perf_counter() - started) * 1000)
+        total_ms = round((time.perf_counter() - started) * 1000)
+        records.append(
+            {
+                "id": q.id,
+                "first_statement_ms": first_ms,
+                "total_ms": total_ms,
+                "statements": statements,
+            }
+        )
+        if progress:
+            progress(index, len(questions))
+    timed = [r for r in records if r["first_statement_ms"] is not None]
+    firsts: list[int] = [r["first_statement_ms"] for r in timed]
+    totals: list[int] = [r["total_ms"] for r in records]
+    return {
+        "records": records,
+        "summary": {
+            "first_statement_ms": _percentile_summary(firsts),
+            "total_ms": _percentile_summary(totals),
+            "share_of_wait_saved": round(1 - sum(firsts) / sum(r["total_ms"] for r in timed), 3)
+            if timed
+            else None,
+        },
+    }
+
+
+def answer_text(result: QuestionAnswer) -> str:
+    """An answer as the user read it: its statements' text, in order."""
+    return " ".join(s.text for s in result.answer.statements)
+
+
 def qa_scores(record: dict[str, Any]) -> dict[str, float]:
-    """Per-question binary outcomes. Keys present depend on the question type."""
+    """Per-question binary outcomes. Keys present depend on the question type.
+
+    Scoring rule for ``partially`` questions (decided 2026-12-12, backlog item 10): the lease covers
+    only part of the question, so "the lease doesn't fully address this" while citing the clause
+    that covers the part it does is a good answer. For them, citing a gold clause counts whatever
+    the stated status, and a false abstention means abstaining *without* citing anything.
+    Answerable questions keep the stricter rule: the answer must not abstain and must cite gold.
+    """
     abstained = record["status"] == AnswerStatus.NOT_IN_LEASE.value
     if record["type"] == "absent":
         return {"abstained_correctly": float(abstained)}
     cited_gold = bool(set(record["cited"]) & set(record["gold"]))
+    if record["type"] == "partially":
+        correct, false_abstention = cited_gold, abstained and not record["cited"]
+    else:
+        correct, false_abstention = not abstained and cited_gold, abstained
     return {
-        "cited_gold": float(not abstained and cited_gold),
-        "false_abstention": float(abstained),
+        "cited_gold": float(correct),
+        "false_abstention": float(false_abstention),
         "retrieved_gold": float(bool(set(record["retrieved"]) & set(record["gold"]))),
     }
 
@@ -413,7 +502,11 @@ def run_analysis(
                 {
                     "lease": lease,
                     "category": flag.category.value,
-                    "reason": flag.reason,
+                    "topic": flag.topic,
+                    "quote": flag.quote,
+                    # What the flag asserts, for judging and labelling.
+                    "reason": f"{FLAG_CLAIMS[flag.category.value]}: {flag.topic}. "
+                    f'Quoted: "{flag.quote}"',
                     "question_to_ask": flag.question_to_ask,
                     "citations": [
                         {
@@ -463,6 +556,12 @@ def analysis_scores(record: dict[str, Any]) -> dict[str, float]:
             all(normalise_value(v) in summary for v in record["expected_values"])
         )
     return scores
+
+
+FLAG_CLAIMS = {
+    "deadline_or_penalty": "A deadline, fee or penalty for the tenant",
+    "blank_or_incomplete": "A blank still to be filled in",
+}
 
 
 def analysis_summary(records: list[dict[str, Any]], flags: list[dict[str, Any]]) -> dict[str, Any]:

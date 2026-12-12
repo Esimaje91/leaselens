@@ -1,0 +1,287 @@
+# Faithfulness and flag labels. Fill in `label` (and `usefulness` for flags), then save.
+#
+# For every item: read the CLAIM, then ONLY the CITED sentences under it. Judge whether the cited
+# sentences back the claim. Do not use the rest of the lease or general knowledge: a claim that is
+# true somewhere else in the lease, but not in what it cites, is not supported by its citations.
+#
+# label (one of):
+#   "supported"            the cited text states this (paraphrase is fine).
+#   "partially_supported"  part of it is supported; or it leaves out a condition or qualifier
+#                          that changes its meaning; or it overstates (e.g. "must" where the text
+#                          says "may").
+#   "unsupported"          the cited text does not say this, or says something different.
+#
+# Examples (made up, not from these leases):
+#   claim  "Rent is due on the 1st."      cited "Rent is payable on the first day of each month."
+#          -> supported
+#   claim  "Pets are not allowed."         cited "No pets without the Landlord's written consent."
+#          -> partially_supported (drops the consent exception)
+#   claim  "The deposit earns interest."   cited "The deposit will be returned within 30 days."
+#          -> unsupported
+#
+# For flags, also fill `usefulness` (one of):
+#   "useful"       a renter would be glad this was pointed out.
+#   "not_useful"   accurate but trivial, or routine boilerplate.
+#   "misleading"   could give a renter a wrong impression of the lease.
+#
+# `note` is optional: a few words on anything borderline helps later.
+# Please label without looking up what any model said about these items.
+
+# Sampled from: 20261212-175046-analysis-dev-remeasure.json, 20261212-175138-analysis-test-remeasure.json
+
+[[items]]
+id = "item-001"
+kind = "flag"
+set = "calibration"
+source = "filled_b#flag33"
+context = '''
+deadline_or_penalty | question to ask: If my rent is adjusted, will you provide the required 30-day written notice before the new amount takes effect?'''
+claim = '''
+A deadline, fee or penalty for the tenant: Rent adjustment notice period. Quoted: "LANDLORD
+agrees to give 30 days written notice of any such adjustment to the
+TENANT"'''
+cited = '''
+[2.2] (clause 10) LANDLORD agrees to give 30 days written notice of any such adjustment to the TENANT, by an addendum to be made a part of this lease, stating the amount of the adjusted monthly rental which the TENANT will be required to pay.'''
+label = "supported"
+usefulness = "useful"
+note = ""
+
+[[items]]
+id = "item-002"
+kind = "flag"
+set = "calibration"
+source = "hud#flag11"
+context = '''
+deadline_or_penalty | question to ask: What is the specific date by which I must complete the repairs if I am charged?'''
+claim = '''
+A deadline, fee or penalty for the tenant: Repair completion deadline. Quoted: "to do so within 30 days after
+receipt of the Landlord’s demand for the repair charges"'''
+cited = '''
+[4.1] (clause 21) 21. Damages Whenever damage is caused by carelessness, misuse, or neglect on the part of the Tenant, their household, or guests, the Tenant agrees to pay: a. The cost of all repairs (the bill is limited to actual and reasonable costs incurred by the Landlord for repairing the damages) and to do so within 30 days after receipt of the Landlord’s demand for the repair charges;'''
+label = "supported"
+usefulness = "useful"
+note = ""
+
+[[items]]
+id = "item-003"
+kind = "flag"
+set = "calibration"
+source = "georgia#flag21"
+context = '''
+blank_or_incomplete | question to ask: Please fill in the unit number, address, start date, and end date before I sign.'''
+claim = '''
+A blank still to be filled in: Unit number and lease dates. Quoted: "The LANDLORD leases to the TENANT, and the TENANT leases from
+the LANDLORD dwelling unit number ____ _____ located at _____________
+_______________________ for a term of one year commencing on the _____
+day of ________ ___________________, 20__, and ending on the _____
+day of _________ ____________, 20__"'''
+cited = '''
+[2.1] (clause 1) 1. The LANDLORD leases to the TENANT, and the TENANT leases from the LANDLORD dwelling unit number ____ _____ located at _____________ _______________________ for a term of one year commencing on the _____ day of ________ ___________________, 20__, and ending on the _____ day of _________ ____________, 20__.'''
+label = "supported"
+usefulness = "useful"
+note = ""
+
+[[items]]
+id = "item-004"
+kind = "flag"
+set = "calibration"
+source = "georgia#flag25"
+context = '''
+blank_or_incomplete | question to ask: Please fill in the witness, landlord, and tenant signature lines with names and dates before I sign.'''
+claim = '''
+A blank still to be filled in: Signature and date blanks. Quoted: "WITNESS:
+_____________ _________________LANDLORD
+_______________
+Date By: ___ _______________________
+_______________ _____________ ________________TENANT
+Date
+_______________ ______________________________
+_______________ ______________________________"'''
+cited = '''
+[4.5] (clause 26) e. Owner’s Live-in Aide Addendum (if any) WITNESS: _____________ _________________LANDLORD _______________ Date By: ___ _______________________ _______________ _____________ ________________TENANT Date _______________ ______________________________ _______________ ______________________________ Public reporting burden – HUD is not requesting approval of any burden hours'''
+label = "supported"
+usefulness = "useful"
+note = ""
+
+[[items]]
+id = "item-005"
+kind = "flag"
+set = "calibration"
+source = "ftc#flag1"
+context = '''
+deadline_or_penalty | question to ask: Is rent due on the 1st of every month without exception?'''
+claim = '''
+A deadline, fee or penalty for the tenant: Rent due date. Quoted: "due and payable monthly in
+advance on the 1st day of each month"'''
+cited = '''
+[3.1] (clause 2) 2. RENT: Tenant agrees to pay Landlord as base rent the sum of $685 per month, due and payable monthly in advance on the 1st day of each month during the term of this agreement.'''
+label = "supported"
+usefulness = "useful"
+note = ""
+
+[[items]]
+id = "item-006"
+kind = "flag"
+set = "calibration"
+source = "filled_c#flag39"
+context = '''
+deadline_or_penalty | question to ask: What is the specific date by which I must pay this rent to avoid eviction?'''
+claim = '''
+A deadline, fee or penalty for the tenant: Rent payment deadline. Quoted: "The TENANT has thirty days after
+receiving written notice of any rent due for the above described time
+period to pay or the LANDLORD can evict for nonpayment of rent"'''
+cited = '''
+[3.8] (clause 25) The TENANT has thirty days after receiving written notice of any rent due for the above described time period to pay or the LANDLORD can evict for nonpayment of rent.'''
+label = "supported"
+usefulness = "useful"
+note = ""
+
+[[items]]
+id = "item-007"
+kind = "flag"
+set = "calibration"
+source = "hud#flag12"
+context = '''
+blank_or_incomplete | question to ask: What specific date should I fill in for the annual recertification deadline?'''
+claim = '''
+A blank still to be filled in: Recertification schedule blanks. Quoted: "Every year around the number (e.g., 1st, 5th, 10th):
+Number: _________________________________________________________
+day of month:
+Month: __________________________________________________________"'''
+cited = '''
+[1.1] (clause 26) 26. Regularly Scheduled Recertifications Every year around the number (e.g., 1st, 5th, 10th): Number: _________________________________________________________ day of month: Month: __________________________________________________________ , the Landlord will request the Tenant to report the income and composition of the'''
+label = "supported"
+usefulness = "useful"
+note = ""
+
+[[items]]
+id = "item-008"
+kind = "flag"
+set = "calibration"
+source = "hud#flag17"
+context = '''
+deadline_or_penalty | question to ask: If I need to move to a different-sized unit, what is the exact date by which I must do so?'''
+claim = '''
+A deadline, fee or penalty for the tenant: Deadline to move to different unit. Quoted: "within 30 days after the
+Landlord notifies the Tenant that the unit of the required size is available"'''
+cited = '''
+[1.10] (clause 29) d. The Tenant fails to move to a different-sized unit within 30 days after the Landlord notifies the Tenant that the unit of the required size is available.'''
+label = "supported"
+usefulness = "useful"
+note = ""
+
+[[items]]
+id = "item-009"
+kind = "flag"
+set = "calibration"
+source = "filled_a#flag27"
+context = '''
+deadline_or_penalty | question to ask: What is the exact date by which I must pay rent each month?'''
+claim = '''
+A deadline, fee or penalty for the tenant: Rent payment deadline. Quoted: "due and payable on or
+before the first day of each month"'''
+cited = '''
+[1.1] (clause 5) 5. The TENANT's share of the rent shall be due and payable on or before the first day of each month at the management office, 1450 Maple Avenue to the LANDLORD, or to such other person or persons or at such places as the LANDLORD may from time to time designate in writing.'''
+label = "supported"
+usefulness = "useful"
+note = ""
+
+[[items]]
+id = "item-010"
+kind = "flag"
+set = "calibration"
+source = "filled_b#flag31"
+context = '''
+blank_or_incomplete | question to ask: What is the specific day in June that this lease is being signed?'''
+claim = '''
+A blank still to be filled in: Lease execution date. Quoted: "this 2nd
+________ day of
+June, 2026"'''
+cited = '''
+[1.2] (clause preamble) 02/28/2017) 811 PROJECT RENTAL ASSISTANCE DEMONSTRATION LEASE SUPPORTIVE HOUSING FOR PERSONS WITH DISABILITIES This agreement made and entered into this 2nd ________ day of June, 2026, between Sample Housing Partners Inc. as LANDLORD, and Alex Morgan as Tenant.'''
+label = "supported"
+usefulness = "useful"
+note = ""
+
+[[items]]
+id = "item-011"
+kind = "flag"
+set = "heldout"
+source = "hud#flag14"
+context = '''
+blank_or_incomplete | question to ask: What specific dollar amount will you fill in for the 10 percent income increase threshold?'''
+claim = '''
+A blank still to be filled in: Income increase threshold blank. Quoted: "Amount (to be completed by Landlord at lease execution): _________________"'''
+cited = '''
+[1.4] (clause 27) or c. The family’s adjusted income has changed by an amount that will result in an increase of 10 percent or more in annual adjusted income or by such other amount established by HUD through notice, as shown below: Amount (to be completed by Landlord at lease execution): _________________ except: (1) The Landlord may not consider any increase in the earned income of the'''
+label = "supported"
+usefulness = "useful"
+note = ""
+
+[[items]]
+id = "item-012"
+kind = "flag"
+set = "heldout"
+source = "ftc#flag3"
+context = '''
+deadline_or_penalty | question to ask: When exactly will my security deposit be returned after I move out?'''
+claim = '''
+A deadline, fee or penalty for the tenant: Security deposit return deadline. Quoted: "This deposit money minus any necessary charges for
+missing/dead light bulbs, repairs, cleaning, etc., will then be returned to Tenant with a written explanation
+of deductions, within 60 days after they have vacated the property"'''
+cited = '''
+[3.6] (clause 7) This deposit money minus any necessary charges for missing/dead light bulbs, repairs, cleaning, etc., will then be returned to Tenant with a written explanation of deductions, within 60 days after they have vacated the property.'''
+label = "supported"
+usefulness = "useful"
+note = ""
+
+[[items]]
+id = "item-013"
+kind = "flag"
+set = "heldout"
+source = "filled_c#flag38"
+context = '''
+deadline_or_penalty | question to ask: If my rent is adjusted, will you provide the required 30-day written notice before the new amount takes effect?'''
+claim = '''
+A deadline, fee or penalty for the tenant: Rent adjustment notice period. Quoted: "LANDLORD
+agrees to give 30 days written notice of any such adjustment to the
+TENANT"'''
+cited = '''
+[2.2] (clause 10) LANDLORD agrees to give 30 days written notice of any such adjustment to the TENANT, by an addendum to be made a part of this lease, stating the amount of the adjusted monthly rental which the TENANT will be required to pay.'''
+label = "supported"
+usefulness = "useful"
+note = ""
+
+[[items]]
+id = "item-014"
+kind = "flag"
+set = "heldout"
+source = "filled_a#flag29"
+context = '''
+deadline_or_penalty | question to ask: What is the specific date by which I must pay this rent to avoid eviction?'''
+claim = '''
+A deadline, fee or penalty for the tenant: Rent payment deadline. Quoted: "The TENANT has thirty days after
+receiving written notice of any rent due for the above described time
+period to pay or the LANDLORD can evict for nonpayment of rent"'''
+cited = '''
+[3.8] (clause 25) The TENANT has thirty days after receiving written notice of any rent due for the above described time period to pay or the LANDLORD can evict for nonpayment of rent.'''
+label = "supported"
+usefulness = "useful"
+note = ""
+
+[[items]]
+id = "item-015"
+kind = "flag"
+set = "heldout"
+source = "hud#flag8"
+context = '''
+blank_or_incomplete | question to ask: What is the required security deposit amount and how will it be paid in installments?'''
+claim = '''
+A blank still to be filled in: Security deposit schedule. Quoted: "Amount: $_______ will be collected on the following installment basis:
+__________________________________________________________________
+____"'''
+cited = '''
+[3.2] (clause 7) Or the Landlord and Tenant agree that the required security deposit amount of Amount: $_______ will be collected on the following installment basis: __________________________________________________________________ ____.'''
+label = "supported"
+usefulness = "useful"
+note = ""

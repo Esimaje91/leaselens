@@ -14,10 +14,13 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 
 from fakes import AnalysisChatModel, FailingChatModel
+from leaselens.analysis.prompts import ANALYSIS_PROMPT_VERSION
+from leaselens.analysis.schema import AnalysisProgress
 from leaselens.core.config import Settings
 from leaselens.llm.base import ChatModel
 from leaselens.main import create_app
 from leaselens.retrieval.embeddings import HashingEmbedder
+from leaselens.services.analysis_service import AnalysisRunner
 from pdf_factory import SAMPLE_LEASE_PAGES, make_pdf
 
 URL = "/api/v1/documents"
@@ -60,7 +63,7 @@ def test_analysis_runs_in_the_background_and_is_saved(make_client: MakeClient) -
     assert started.json()["status"] == "running"
     body = finished.json()
     assert body["status"] == "complete"
-    assert (body["model"], body["prompt_version"]) == ("test/analysis", "analysis-v2")
+    assert (body["model"], body["prompt_version"]) == ("test/analysis", ANALYSIS_PROMPT_VERSION)
     assert body["error"] is None
     assert "not legal advice" in body["disclaimer"]
     result = body["result"]
@@ -71,9 +74,11 @@ def test_analysis_runs_in_the_background_and_is_saved(make_client: MakeClient) -
     # One whole-lease request for the key terms, one for the clause review (4 small chunks).
     assert result["usage"]["llm_calls"] == 2 == len(model.prompts)
     assert model.prompts[0].startswith("Terms to extract:")
-    # The flag stating a legal conclusion was dropped, with a notice.
-    assert [f["reason"] for f in result["flags"]] == ["A deadline applies."]
-    assert any("legal conclusion" in n for n in result["notices"])
+    # The misquoting flag was dropped, with a notice; the kept one quotes the lease verbatim.
+    [flag] = result["flags"]
+    assert (flag["topic"], flag["quote"]) == ("Monthly rent payment", "Tenant shall pay")
+    assert flag["citations"][0]["text"] == "Tenant shall pay $1,500 per month."
+    assert any("failed a check" in n for n in result["notices"])
 
 
 def test_a_saved_analysis_is_returned_unless_refreshed(make_client: MakeClient) -> None:
@@ -130,6 +135,35 @@ def test_an_interrupted_run_is_reported_as_failed_and_can_be_restarted(
     assert client.get(f"{URL}/{document_id}/analysis").json()["status"] == "complete"
 
 
+def test_an_analysis_from_older_prompts_is_not_served_and_is_re_run(
+    make_client: MakeClient, database: Engine
+) -> None:
+    client = make_client(AnalysisChatModel())
+    document_id = _upload(client)
+    with database.begin() as connection:  # an old-format result, as stored before analysis-v3
+        connection.execute(
+            text(
+                "INSERT INTO lease_analyses (id, document_id, status, model, prompt_version, "
+                "started_at, completed_at, result) VALUES (:id, :doc, 'complete', 'm', "
+                "'analysis-v2', :now, :now, :result)"
+            ),
+            {
+                "id": uuid.uuid4(),
+                "doc": document_id,
+                "now": datetime.now(UTC),
+                "result": '{"flags": [{"reason": "old format"}]}',
+            },
+        )
+
+    before = client.get(f"{URL}/{document_id}/analysis")
+    started = client.post(f"{URL}/{document_id}/analysis")
+
+    assert before.status_code == 404
+    assert started.status_code == 202
+    after = client.get(f"{URL}/{document_id}/analysis").json()
+    assert (after["status"], after["prompt_version"]) == ("complete", ANALYSIS_PROMPT_VERSION)
+
+
 def test_errors(make_client: MakeClient, database: Engine) -> None:
     client = make_client(AnalysisChatModel())
     document_id = _upload(client)
@@ -173,3 +207,25 @@ def test_long_leases_fall_back_to_one_request_per_term(
     assert result["usage"]["llm_calls"] == 14  # 13 terms + 1 clause review
     assert "each key term was looked up separately" in " ".join(result["notices"])
     assert {t["status"] for t in result["key_terms"]} == {"stated"}
+
+
+def test_progress_is_recorded_while_running_and_cleared_at_the_end(
+    make_client: MakeClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    steps: list[tuple[str, int, int]] = []
+    record = AnalysisRunner._record_progress
+
+    def spy(self: AnalysisRunner, analysis_id: uuid.UUID, step: AnalysisProgress) -> None:
+        steps.append((step.stage, step.done, step.total))
+        record(self, analysis_id, step)
+
+    monkeypatch.setattr(AnalysisRunner, "_record_progress", spy)
+    client = make_client(AnalysisChatModel())
+    document_id = _upload(client)
+
+    client.post(f"{URL}/{document_id}/analysis")
+    body = client.get(f"{URL}/{document_id}/analysis").json()
+
+    assert steps == [("key_terms", 0, 1), ("clauses", 0, 1)]
+    assert body["status"] == "complete"
+    assert body["progress"] is None

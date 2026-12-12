@@ -50,7 +50,8 @@ Everything so far is reachable only through the API. Phase 6 adds the screens a 
    - The disclaimer is always visible.
    - Errors show the backend's message (from the `{"error": {code, message}}` shape), with a specific
      message when the server can't be reached.
-   - Review flags are **not shown** (ADR 0010; backlog item 1).
+   - Review flags are **not shown** (ADR 0010; backlog item 1). Superseded: after the redesign
+     passed the owner's labels, flags appear in the Summary tab (ADR 0013).
 8. **Accessibility basics:** buttons have explicit labels (e.g. "Clause 7, Security Deposit, pages 1 to
    2"), errors use `role="alert"`, and the disclaimer uses `role="note"`.
 

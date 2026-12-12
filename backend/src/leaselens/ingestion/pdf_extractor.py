@@ -142,6 +142,8 @@ def fill_form_blanks(raw: dict[str, Any], fields: list[FormField]) -> dict[str, 
             remaining.append((rect, value, own))
             continue
         _write_into_line(target, rect, value)
+    for line in lines:
+        _drop_continuation_blanks(line)
     blocks = [{"type": 0, "lines": lines}]
     layout = {**raw, "blocks": blocks}
     for line in lines:
@@ -202,7 +204,7 @@ def _write_into_line(
     span = chars[first][0] if first < len(chars) else line["spans"][-1]
     template = dict(chars[min(first, len(chars) - 1)][1]) if chars else {"bbox": rect}
     text = value if covered else f" {value} "
-    new_chars = [{**template, "c": ch, "bbox": rect} for ch in text]
+    new_chars = [{**template, "c": ch, "bbox": rect, "filled": True} for ch in text]
     doomed = {id(c) for _, c in chars[first : last + 1]}
     position = (
         next(
@@ -215,6 +217,46 @@ def _write_into_line(
     span["chars"][position:position] = new_chars
     for s in line["spans"]:
         s["chars"] = [c for c in s["chars"] if id(c) not in doomed]
+
+
+def _drop_continuation_blanks(line: dict[str, Any]) -> None:
+    """Remove underscore runs that directly continue a filled value on the same line.
+
+    Forms often split one answer over several adjacent fields ("utilities included: ____ ____");
+    when the first is filled, the rest staying empty only means the answer was short. Left in
+    place, "ALL ______" reads as blank to the model. Only runs separated from the value by spaces
+    are removed; a blank after any other text (a separate question) is kept.
+    """
+    chars = [c for span in line["spans"] for c in span["chars"]]
+    doomed: set[int] = set()
+    i = 0
+    while i < len(chars):
+        if not (chars[i].get("filled") and (i + 1 == len(chars) or not chars[i + 1].get("filled"))):
+            i += 1
+            continue
+        j = i + 1  # just after the end of a filled value
+        while True:
+            k = j
+            while k < len(chars) and chars[k]["c"].isspace():
+                k += 1
+            if k == len(chars) or chars[k]["c"] != "_":
+                break
+            end = k
+            while end < len(chars) and chars[end]["c"] == "_":
+                end += 1
+            doomed.update(id(c) for c in chars[j:end])  # the gap and the run
+            j = end
+        i = j
+    if doomed:
+        for span in line["spans"]:
+            span["chars"] = [c for c in span["chars"] if id(c) not in doomed]
+        # Keep a space between the value and whatever follows.
+        for span in line["spans"]:
+            for idx, c in enumerate(span["chars"][:-1]):
+                nxt = span["chars"][idx + 1]
+                if c.get("filled") and not nxt.get("filled") and not nxt["c"].isspace():
+                    span["chars"].insert(idx + 1, {**c, "c": " ", "filled": False})
+                    break
 
 
 def place_form_values(layout: dict[str, Any], fields: list[FormField]) -> dict[str, Any]:

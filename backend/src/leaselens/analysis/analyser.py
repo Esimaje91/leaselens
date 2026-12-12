@@ -9,7 +9,8 @@ Everything the model returns is validated before it is kept (ADR 0008):
 - citations must be real sentence IDs; the cited text is looked up by our code;
 - a term marked stated or blank_in_form without a valid citation becomes "unclear";
 - figures in a summary must appear in the cited text (or the clause number), else a notice;
-- legal conclusions are removed; flags without a valid citation are dropped.
+- legal conclusions are removed; a flag must quote its one cited sentence exactly (see
+  ``validate_flags``).
 
 A model failure on one term or one group of clauses is recorded in the result instead of failing the
 whole analysis. Only an unreachable model (LLMUnavailableError) aborts it.
@@ -18,12 +19,19 @@ whole analysis. Only an unreachable model (LLMUnavailableError) aborts it.
 import logging
 import time
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from pydantic import BaseModel, Field, create_model
 
-from leaselens.analysis.checks import legal_conclusion, unsupported_figures
+from leaselens.analysis.checks import (
+    find_quote,
+    has_blank,
+    landlord_duty,
+    legal_conclusion,
+    names_deadline_or_penalty,
+    unsupported_figures,
+)
 from leaselens.analysis.fields import FIELDS, FieldSpec
 from leaselens.analysis.prompts import (
     FIELD_SYSTEM_PROMPT,
@@ -34,6 +42,7 @@ from leaselens.analysis.prompts import (
     whole_lease_user_prompt,
 )
 from leaselens.analysis.schema import (
+    AnalysisProgress,
     AnalysisResult,
     AnalysisUsage,
     CitedSentence,
@@ -96,19 +105,26 @@ class LeaseAnalyser:
         self._chat_model = chat_model
 
     def analyse(
-        self, document_id: uuid.UUID, chunks: Sequence[Chunk], page_texts: Mapping[int, str]
+        self,
+        document_id: uuid.UUID,
+        chunks: Sequence[Chunk],
+        page_texts: Mapping[int, str],
+        progress: Callable[[AnalysisProgress], None] | None = None,
     ) -> AnalysisResult:
-        """Raises LLMUnavailableError if the model can't be reached (nothing partial is kept)."""
+        """Raises LLMUnavailableError if the model can't be reached (nothing partial is kept).
+        ``progress`` is told when each step starts (for the interface)."""
+        report = progress or (lambda _: None)
         started = time.perf_counter()
         tally = _Tally()
+        report(AnalysisProgress(stage="key_terms", done=0, total=1))
         key_terms = self._whole_lease_terms(chunks, page_texts, tally)
         if key_terms is None:
             key_terms = [self._key_term(document_id, spec, page_texts, tally) for spec in FIELDS]
-        flags = [
-            flag
-            for batch in _batches(chunks)
-            for flag in self._review(build_sources(batch, page_texts), tally)
-        ]
+        batches = _batches(chunks)
+        flags = []
+        for done, batch in enumerate(batches):
+            report(AnalysisProgress(stage="clauses", done=done, total=len(batches)))
+            flags += self._review(build_sources(batch, page_texts), tally)
         return AnalysisResult(
             key_terms=key_terms,
             flags=flags,
@@ -202,8 +218,9 @@ class LeaseAnalyser:
         flags = flags[:MAX_FLAGS_PER_BATCH]  # the prompt asks for at most this many
         if dropped:
             tally.notice(
-                f"{dropped} flag(s) were removed because they cited no lease text or stated a "
-                "legal conclusion."
+                f"{dropped} flag(s) were removed because they failed a check (quote not found in "
+                "the cited sentence, wrong kind of flag, a legal conclusion or an unsupported "
+                "figure)."
             )
         return flags
 
@@ -249,21 +266,53 @@ def validate_key_term(spec: FieldSpec, answer: ModelField, sources: Sequence[Sou
     )
 
 
+MAX_TOPIC_WORDS = 8
+
+
 def validate_flags(answer: ModelFlags, sources: Sequence[Source]) -> tuple[list[ReviewFlag], int]:
-    """The valid flags, and how many were dropped."""
-    flags, dropped = [], 0
+    """The flags that pass every check, and how many were dropped.
+
+    A flag is kept only if its quote is really in the one sentence it cites, the quote shows what
+    the category claims (a still-empty blank, or a deadline/fee wording), it is not a landlord's
+    duty presented as the tenant's, and its own words carry no legal conclusion and no figure the
+    sentence doesn't contain (ADR 0013)."""
+    flags: list[ReviewFlag] = []
+    dropped = 0
+    seen: set[str] = set()
     for flag in answer.flags:
-        citations, _ = _resolve(flag.sentence_ids, sources)
-        text = f"{flag.reason} {flag.question_to_ask}"
-        if not citations or legal_conclusion(text):
+        citations, _ = _resolve([flag.sentence_id], sources)
+        if not citations or citations[0][0].id in seen:
             dropped += 1
             continue
+        sentence, chunk = citations[0]
+        quote = find_quote(flag.quote, sentence.text)
+        own_words = f"{flag.topic} {flag.question_to_ask}"
+        if flag.category == "blank_or_incomplete":
+            shows_category = quote is not None and has_blank(quote)
+        else:
+            shows_category = (
+                quote is not None
+                and names_deadline_or_penalty(quote)
+                and flag.who_must_act != "landlord"
+                and not landlord_duty(quote)  # the model's who_must_act can be wrong
+            )
+        if (
+            not shows_category
+            or len(flag.topic.split()) > MAX_TOPIC_WORDS
+            or legal_conclusion(own_words)
+            or unsupported_figures(own_words, [sentence.text, chunk.section_number or ""])
+        ):
+            dropped += 1
+            continue
+        assert quote is not None
+        seen.add(sentence.id)
         flags.append(
             ReviewFlag(
                 category=FlagCategory(flag.category),
-                reason=flag.reason.strip(),
+                topic=flag.topic.strip().rstrip("."),
+                quote=quote,
                 question_to_ask=flag.question_to_ask.strip(),
-                citations=[_cite(s, chunk) for s, chunk in citations],
+                citations=[_cite(sentence, chunk)],
             )
         )
     return flags, dropped

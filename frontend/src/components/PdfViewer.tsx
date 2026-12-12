@@ -76,7 +76,7 @@ export function PdfViewer({ url, highlights }: Props) {
           +
         </button>
       </div>
-      <div className="flex-1 overflow-auto bg-[#e3e9ee] p-4">
+      <div className="flex-1 overflow-auto bg-pdf-backdrop p-4">
         {Array.from({ length: pdf.numPages }, (_, i) => (
           <PdfPage
             key={i + 1}

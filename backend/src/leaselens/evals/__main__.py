@@ -3,6 +3,10 @@
   validate                               check the datasets (ids, files, gold clauses exist)
   run retrieval [--split dev]            retrieval metrics for keyword / semantic / hybrid / rerank
   run qa [--split dev] [--context ...]   answer metrics (uses Ollama; replies are cached)
+  run qa --with-context                  the same, each question after an unrelated one
+  run followups [--split dev]            follow-up questions, asked after their first question
+  run streaming [--split dev] [--limit N] time to the first streamed statement (uncached)
+  feedback export [--file F]             thumbs-down answers from the app, for review
   show RESULTS.json                      print a run's summary
   compare A.json B.json [--mode-a M]     paired comparison, with the questions that flipped
 
@@ -18,8 +22,17 @@ from pathlib import Path
 from typing import Any
 
 from leaselens.core.config import get_settings
-from leaselens.evals.dataset import PREAMBLE, check_dataset, load_analysis_dataset, load_dataset
+from leaselens.db.session import create_db_engine, create_session_factory
+from leaselens.evals.dataset import (
+    PREAMBLE,
+    check_dataset,
+    load_analysis_dataset,
+    load_dataset,
+    load_followups,
+    unrelated_context,
+)
 from leaselens.evals.faithfulness import agreement, faithfulness, judge_model, run_items
+from leaselens.evals.feedback import export_feedback
 from leaselens.evals.labels import read_labels, sample_items, write_label_file
 from leaselens.evals.report import compare, describe
 from leaselens.evals.runner import (
@@ -29,6 +42,7 @@ from leaselens.evals.runner import (
     run_analysis,
     run_qa,
     run_retrieval,
+    run_streaming,
 )
 from leaselens.ingestion.chunking import chunk_document
 from leaselens.ingestion.validation import UploadLimits
@@ -38,6 +52,7 @@ BACKEND_DIR = Path.cwd()
 EVALS_DIR = BACKEND_DIR / "evals"
 DATASETS = [EVALS_DIR / "datasets" / "qa.toml", EVALS_DIR / "datasets" / "user_questions.toml"]
 ANALYSIS_DATASET = EVALS_DIR / "datasets" / "analysis.toml"
+FOLLOWUPS_DATASET = EVALS_DIR / "datasets" / "followups.toml"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -49,7 +64,15 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("validate")
     run = commands.add_parser("run")
-    run.add_argument("suite", choices=["retrieval", "qa", "analysis", "faithfulness"])
+    run.add_argument(
+        "suite",
+        choices=["retrieval", "qa", "followups", "streaming", "analysis", "faithfulness"],
+    )
+    run.add_argument(
+        "--with-context",
+        action="store_true",
+        help="qa: ask each question after an unrelated earlier one (context robustness)",
+    )
     run.add_argument("--split", choices=["dev", "test", "all"], default="dev")
     run.add_argument("--label", default="", help="added to the results file name")
     run.add_argument("--modes", default=",".join(RETRIEVAL_MODES), help="retrieval modes")
@@ -66,7 +89,9 @@ def main(argv: list[str] | None = None) -> int:
     labels = commands.add_parser("labels")
     labels.add_argument("action", choices=["make", "agree"])
     labels.add_argument("--qa", type=Path, nargs="*", default=[], help="Q&A results to sample")
-    labels.add_argument("--analysis", type=Path, help="analysis results to sample flags from")
+    labels.add_argument(
+        "--analysis", type=Path, nargs="*", default=[], help="analysis results to sample flags from"
+    )
     labels.add_argument("--statements", type=int, default=60)
     labels.add_argument("--flags", type=int, default=20)
     labels.add_argument("--file", type=Path, default=EVALS_DIR / "labels" / "faithfulness.toml")
@@ -74,6 +99,9 @@ def main(argv: list[str] | None = None) -> int:
     labels.add_argument("--judge", default="gemma4:26b")
     labels.add_argument("--judge-think", action="store_true", help="let the judge reason first")
     labels.add_argument("--force", action="store_true", help="overwrite an existing label file")
+    feedback = commands.add_parser("feedback")
+    feedback.add_argument("action", choices=["export"])
+    feedback.add_argument("--file", type=Path, default=EVALS_DIR / "feedback" / "thumbs_down.toml")
     show = commands.add_parser("show")
     show.add_argument("results", type=Path)
     cmp = commands.add_parser("compare")
@@ -90,6 +118,13 @@ def main(argv: list[str] | None = None) -> int:
         return _validate(dataset)
     if args.command == "labels":
         return _labels(args)
+    if args.command == "feedback":
+        settings = get_settings()
+        engine = create_db_engine(settings.database_url.get_secret_value())
+        with create_session_factory(engine)() as session:
+            count = export_feedback(session, args.file)
+        print(f"Wrote {count} thumbs-down answer(s) to {args.file}")
+        return 0
     if args.command == "show":
         print(describe(json.loads(args.results.read_text())))
         return 0
@@ -137,6 +172,19 @@ def main(argv: list[str] | None = None) -> int:
         _save(args, metadata("analysis", args.split, analysis_data, config), results)
         return 0
     ctx = open_context(settings, dataset)
+    if args.suite == "streaming":
+        config = {"model": model_name, "num_ctx": settings.llm_num_ctx, "cached": False}
+        results = run_streaming(
+            ctx,
+            dataset,
+            args.split,
+            model=model_name,
+            limit=args.limit,
+            progress=lambda i, n: print(f"\r  {i}/{n}", end="", flush=True),
+        )
+        print()
+        _save(args, metadata(args.suite, args.split, dataset, config), results)
+        return 0
     if args.suite == "retrieval":
         modes = args.modes.split(",")
         config = {
@@ -146,8 +194,14 @@ def main(argv: list[str] | None = None) -> int:
         }
         results = run_retrieval(ctx, dataset, args.split, modes)
     else:
+        context_questions = None
+        if args.suite == "followups":
+            dataset, context_questions = load_followups(FOLLOWUPS_DATASET, dataset)
+        elif args.with_context:
+            context_questions = unrelated_context(dataset, args.split)
         config = {
             "model": model_name,
+            "with_context": args.suite == "followups" or args.with_context,
             "context": args.context,
             "top_k": top_k,
             "think": args.think,
@@ -165,6 +219,7 @@ def main(argv: list[str] | None = None) -> int:
             cache_dir=EVALS_DIR / "cache",
             limit=args.limit,
             progress=lambda i, n: print(f"\r  {i}/{n}", end="", flush=True),
+            context_questions=context_questions,
         )
         print()
     _save(args, metadata(args.suite, args.split, dataset, config), results)
@@ -188,9 +243,10 @@ def _labels(args: argparse.Namespace) -> int:
             print(f"{args.file} exists (it may hold your labels); use --force to overwrite.")
             return 1
         qa_runs = [json.loads(p.read_text()) for p in args.qa]
-        analysis = json.loads(args.analysis.read_text()) if args.analysis else None
+        analysis_runs = [json.loads(p.read_text()) for p in args.analysis]
+        analysis = {"flags": [f for run in analysis_runs for f in run["flags"]]}
         items = sample_items(qa_runs, analysis, statements=args.statements, flags=args.flags)
-        sources = [p.name for p in [*args.qa, *([args.analysis] if args.analysis else [])]]
+        sources = [p.name for p in [*args.qa, *args.analysis]]
         write_label_file(items, args.file, sources)
         print(f"Wrote {len(items)} items to {args.file}")
         return 0
@@ -231,6 +287,10 @@ def _validate(dataset: object) -> int:
                 c.section_number or PREAMBLE for c in chunk_document(document.pages).chunks
             }
     problems = check_dataset(dataset, clauses)
+    if FOLLOWUPS_DATASET.exists():
+        followups, _ = load_followups(FOLLOWUPS_DATASET, dataset)
+        problems += check_dataset(followups, clauses)
+        print(f"Follow-ups {followups.version}: {len(followups.questions)} cases")
     questions = dataset.questions
     counts = {
         split: {

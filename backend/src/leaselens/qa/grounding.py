@@ -12,7 +12,7 @@ What it cannot check: whether a cited sentence actually supports the statement (
 That needs evaluation (Phase 5).
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Literal
@@ -74,28 +74,42 @@ class GroundedAnswer:
     invalid_citations: int  # sentence IDs the model made up or mistyped
 
 
+def sentence_index(sources: Sequence[Source]) -> dict[str, Sentence]:
+    return {s.id: s for source in sources for s in source.sentences}
+
+
+def ground_statement(
+    statement: ModelStatement, by_id: Mapping[str, Sentence]
+) -> tuple[GroundedStatement | None, int]:
+    """The statement with its citations looked up (None if it has no text), and how many of
+    its sentence IDs did not exist."""
+    ids = list(dict.fromkeys(i.strip().strip("[]") for i in statement.sentence_ids))
+    citations = tuple(by_id[i] for i in ids if i in by_id)
+    kind = StatementKind(statement.kind)
+    text = statement.text.strip()
+    grounded = GroundedStatement(
+        text=text,
+        kind=kind,
+        citations=citations,
+        verified=kind is StatementKind.EXPLANATION or bool(citations),
+    )
+    return (grounded if text else None), len(ids) - len(citations)
+
+
 def ground_answer(answer: ModelAnswer, sources: Sequence[Source]) -> GroundedAnswer:
-    by_id = {s.id: s for source in sources for s in source.sentences}
+    by_id = sentence_index(sources)
     invalid = 0
     statements = []
-    for statement in answer.statements:
-        ids = list(dict.fromkeys(i.strip().strip("[]") for i in statement.sentence_ids))
-        citations = tuple(by_id[i] for i in ids if i in by_id)
-        invalid += len(ids) - len(citations)
-        kind = StatementKind(statement.kind)
-        statements.append(
-            GroundedStatement(
-                text=statement.text.strip(),
-                kind=kind,
-                citations=citations,
-                verified=kind is StatementKind.EXPLANATION or bool(citations),
-            )
-        )
-    grounded = any(s.citations for s in statements)
-    status = AnswerStatus(answer.status)
+    grounded = False
+    for model_statement in answer.statements:
+        statement, missing = ground_statement(model_statement, by_id)
+        invalid += missing
+        if statement is not None:
+            statements.append(statement)
+            grounded = grounded or bool(statement.citations)
     return GroundedAnswer(
-        status=status,
-        statements=tuple(s for s in statements if s.text),
+        status=AnswerStatus(answer.status),
+        statements=tuple(statements),
         grounded=grounded,
         invalid_citations=invalid,
     )

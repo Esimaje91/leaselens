@@ -1,6 +1,36 @@
 {
   "components": {
     "schemas": {
+      "AnalysisProgress": {
+        "description": "Where a running analysis is: reading key terms, then checking clauses in groups.",
+        "properties": {
+          "done": {
+            "description": "Steps finished in this stage.",
+            "title": "Done",
+            "type": "integer"
+          },
+          "stage": {
+            "enum": [
+              "key_terms",
+              "clauses"
+            ],
+            "title": "Stage",
+            "type": "string"
+          },
+          "total": {
+            "description": "Steps in this stage.",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "stage",
+          "done",
+          "total"
+        ],
+        "title": "AnalysisProgress",
+        "type": "object"
+      },
       "AnalysisResponse": {
         "properties": {
           "completed_at": {
@@ -40,6 +70,17 @@
           "model": {
             "title": "Model",
             "type": "string"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalysisProgress"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "While running: the current step. Null otherwise."
           },
           "prompt_version": {
             "description": "Identifies the prompts and result format used.",
@@ -864,6 +905,44 @@
         "title": "ExtractionWarningResponse",
         "type": "object"
       },
+      "FeedbackRequest": {
+        "properties": {
+          "feedback": {
+            "anyOf": [
+              {
+                "enum": [
+                  "up",
+                  "down"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null removes the rating.",
+            "title": "Feedback"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What was wrong (kept only with a thumbs-down).",
+            "title": "Note"
+          }
+        },
+        "required": [
+          "feedback"
+        ],
+        "title": "FeedbackRequest",
+        "type": "object"
+      },
       "FieldStatus": {
         "enum": [
           "stated",
@@ -876,9 +955,6 @@
       },
       "FlagCategory": {
         "enum": [
-          "one_sided",
-          "unusual",
-          "ambiguous",
           "blank_or_incomplete",
           "deadline_or_penalty"
         ],
@@ -1063,8 +1139,62 @@
         "title": "PageResponse",
         "type": "object"
       },
+      "PreviousExchange": {
+        "properties": {
+          "answer": {
+            "description": "The answer's text, used only to understand what a follow-up refers to.",
+            "maxLength": 4000,
+            "title": "Answer",
+            "type": "string"
+          },
+          "question": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Question",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question",
+          "answer"
+        ],
+        "title": "PreviousExchange",
+        "type": "object"
+      },
+      "QuestionHistoryResponse": {
+        "properties": {
+          "document_id": {
+            "format": "uuid",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "items": {
+            "description": "Oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/SavedQuestion"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "document_id",
+          "items"
+        ],
+        "title": "QuestionHistoryResponse",
+        "type": "object"
+      },
       "QuestionRequest": {
         "properties": {
+          "previous": {
+            "description": "Earlier exchanges of this conversation, oldest first (at most 3). If given, the question is first rewritten to stand on its own; the answer still comes only from the lease.",
+            "items": {
+              "$ref": "#/components/schemas/PreviousExchange"
+            },
+            "maxItems": 3,
+            "title": "Previous",
+            "type": "array"
+          },
           "question": {
             "maxLength": 1000,
             "minLength": 1,
@@ -1080,6 +1210,18 @@
       },
       "QuestionResponse": {
         "properties": {
+          "asked_as": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The question as answered, when a follow-up was rewritten to stand on its own; null otherwise.",
+            "title": "Asked As"
+          },
           "context": {
             "description": "whole_lease: the model read the entire lease. retrieval: only the most relevant excerpts (used for long leases).",
             "enum": [
@@ -1214,6 +1356,7 @@
             "$ref": "#/components/schemas/FlagCategory"
           },
           "citations": {
+            "description": "The one sentence the quote comes from.",
             "items": {
               "$ref": "#/components/schemas/CitedSentence"
             },
@@ -1224,18 +1367,83 @@
             "title": "Question To Ask",
             "type": "string"
           },
-          "reason": {
-            "title": "Reason",
+          "quote": {
+            "description": "The lease's own words, verified by code to be in the citation.",
+            "title": "Quote",
+            "type": "string"
+          },
+          "topic": {
+            "description": "What it concerns, a few words (model-written, checked).",
+            "title": "Topic",
             "type": "string"
           }
         },
         "required": [
           "category",
-          "reason",
+          "topic",
+          "quote",
           "question_to_ask",
           "citations"
         ],
         "title": "ReviewFlag",
+        "type": "object"
+      },
+      "SavedQuestion": {
+        "properties": {
+          "answer": {
+            "$ref": "#/components/schemas/QuestionResponse"
+          },
+          "asked_at": {
+            "format": "date-time",
+            "title": "Asked At",
+            "type": "string"
+          },
+          "feedback": {
+            "anyOf": [
+              {
+                "enum": [
+                  "up",
+                  "down"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The user's rating, if any.",
+            "title": "Feedback"
+          },
+          "feedback_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feedback Note"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "question",
+          "answer",
+          "asked_at",
+          "feedback",
+          "feedback_note"
+        ],
+        "title": "SavedQuestion",
         "type": "object"
       },
       "SearchHitResponse": {
@@ -2247,6 +2455,101 @@
       }
     },
     "/api/v1/documents/{document_id}/questions": {
+      "delete": {
+        "operationId": "clear_questions_api_v1_documents__document_id__questions_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No document with this id."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Clear the lease's question history",
+        "tags": [
+          "documents"
+        ]
+      },
+      "get": {
+        "operationId": "list_questions_api_v1_documents__document_id__questions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionHistoryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No document with this id."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Questions asked about the lease, with their answers (oldest first)",
+        "tags": [
+          "documents"
+        ]
+      },
       "post": {
         "description": "Answered by a local language model from the most relevant parts of the lease. Every\ncitation's text is the lease's own text, looked up by sentence ID; statements about the lease\nwithout a valid citation are marked unverified.",
         "operationId": "ask_question_api_v1_documents__document_id__questions_post",
@@ -2325,6 +2628,160 @@
           }
         },
         "summary": "Ask a question about the lease; the answer cites the lease's sentences",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/v1/documents/{document_id}/questions/stream": {
+      "post": {
+        "description": "The same answer as POST .../questions, statement by statement. A statement is sent only\nonce it is complete and its citations have been checked. The finished answer is saved to the\nhistory, as with POST .../questions.",
+        "operationId": "ask_question_stream_api_v1_documents__document_id__questions_stream_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuestionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {}
+            },
+            "description": "Server-Sent Events, in order: for a follow-up, `stage` {stage: understanding} and, if the question was rewritten, `rewritten` {question}; `stage` {stage: reading, pages, context}; `status` {status}; `statement` (a StatementResponse, citations checked), repeated; then `done` (a SavedQuestion: the saved entry; its `answer` is what POST .../questions returns). On failure after the stream started: `error` {code, message}. Closing the connection stops the model; a stopped answer is not saved."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No document with this id."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The model's reply was unusable (llm_bad_output)."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The language model is switched off, not running, or not downloaded (llm_unavailable)."
+          }
+        },
+        "summary": "Ask a question and receive the answer as it is written",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/v1/documents/{document_id}/questions/{question_id}/feedback": {
+      "put": {
+        "description": "Stored locally with the answer, to find answers worth adding to the evaluation set\n(``python -m leaselens.evals feedback export``). A note is kept only with a thumbs-down.",
+        "operationId": "rate_answer_api_v1_documents__document_id__questions__question_id__feedback_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "question_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Question Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedQuestion"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No such document or question."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rate a saved answer (thumbs up or down, with an optional note)",
         "tags": [
           "documents"
         ]

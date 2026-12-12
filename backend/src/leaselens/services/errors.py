@@ -8,6 +8,11 @@ class DocumentNotFoundError(LeaseLensError):
     code = "document_not_found"
 
 
+class QuestionNotFoundError(LeaseLensError):
+    status_code = 404
+    code = "question_not_found"
+
+
 class EmbeddingsUnavailableError(LeaseLensError):
     """Semantic search or embedding was requested but cannot run: embeddings are switched off,
     or the document has none yet."""

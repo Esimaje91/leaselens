@@ -24,7 +24,21 @@ export function LeasePage() {
   const [highlights, setHighlights] = useState<PageHighlight[]>([])
   const [error, setError] = useState<string | null>(null)
   const [tab, setTab] = useState<TabId>('summary')
+  const questionBox = useRef<HTMLTextAreaElement>(null)
   useTitle(document?.filename ?? null)
+
+  // ⌘K / Ctrl+K: open the Ask tab and put the cursor in the question box.
+  useEffect(() => {
+    function onKey(e: globalThis.KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setTab('ask')
+        window.requestAnimationFrame(() => questionBox.current?.focus())
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   useEffect(() => {
     Promise.all([api.getDocument(id), api.listChunks(id)]).then(
@@ -83,16 +97,26 @@ export function LeasePage() {
             <ErrorMessage message={error} onDismiss={() => setError(null)} />
           </div>
         )}
-        <div
-          role="tabpanel"
-          id={`panel-${tab}`}
-          aria-labelledby={`tab-${tab}`}
-          className="min-h-0 flex-1 overflow-y-auto bg-surface"
-        >
-          {tab === 'summary' && <SummaryPanel documentId={id} onShow={(s) => void show(s)} />}
-          {tab === 'ask' && <AskPanel documentId={id} onShow={(s) => void show(s)} />}
-          {tab === 'clauses' && <ClauseOutline chunks={chunks} onSelect={(c) => void show(c)} />}
-        </div>
+        {/* All panels stay mounted (hidden when inactive), so an answer being written or an
+            analysis being polled carries on while another tab is open. */}
+        {TABS.map(({ id: panel }) => (
+          <div
+            key={panel}
+            role="tabpanel"
+            id={`panel-${panel}`}
+            aria-labelledby={`tab-${panel}`}
+            hidden={tab !== panel}
+            className="min-h-0 flex-1 overflow-y-auto bg-surface"
+          >
+            {panel === 'summary' && <SummaryPanel documentId={id} onShow={(s) => void show(s)} />}
+            {panel === 'ask' && (
+              <AskPanel documentId={id} onShow={(s) => void show(s)} inputRef={questionBox} />
+            )}
+            {panel === 'clauses' && (
+              <ClauseOutline chunks={chunks} onSelect={(c) => void show(c)} />
+            )}
+          </div>
+        ))}
       </aside>
     </div>
   )

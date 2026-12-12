@@ -4,7 +4,8 @@ Citations carry (page, start offset, end offset) into the page text we extracted
 highlight them in a PDF viewer we need positions on the page: the page is re-extracted from the
 stored PDF (same code, so the same text), and each line the range touches contributes a rectangle.
 A whole line uses the line's box; part of a line is located with MuPDF's text search within that
-line, falling back to a proportional estimate (reported as ``exact = False``).
+line, falling back to a proportional estimate (reported as ``exact = False``). Rectangles are
+returned as the page is displayed: rotated pages are accounted for.
 """
 
 from dataclasses import dataclass
@@ -65,9 +66,19 @@ def highlight_range(
         page=page_number,
         width=float(page.rect.width),
         height=float(page.rect.height),
-        rects=tuple(rects),
+        rects=tuple(_as_displayed(page, r) for r in rects),
         exact=exact,
     )
+
+
+def _as_displayed(page: pymupdf.Page, rect: Rect) -> Rect:
+    """Text positions are in the unrotated page's coordinates; viewers draw the page rotated.
+    (Crop-box offsets need nothing: positions are already relative to the visible area.)"""
+    if not page.rotation:
+        return rect
+    shown = pymupdf.Rect(rect.x0, rect.y0, rect.x1, rect.y1) * page.rotation_matrix
+    shown.normalize()
+    return Rect(shown.x0, shown.y0, shown.x1, shown.y1)
 
 
 def _line_part(page: pymupdf.Page, line: TextLine, start: int, end: int) -> tuple[Rect, bool]:

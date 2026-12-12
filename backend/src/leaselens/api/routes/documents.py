@@ -4,27 +4,35 @@ All handlers are plain ``def`` (not ``async def``): FastAPI runs them in a worke
 CPU-bound MuPDF parsing and blocking database calls don't stall the event loop.
 """
 
+import threading
 import uuid
+from collections.abc import Mapping
 from typing import Annotated, Any
 
 from fastapi import APIRouter, BackgroundTasks, File, Query, Request, Response, UploadFile, status
+from fastapi.responses import StreamingResponse
 
-from leaselens.analysis.schema import AnalysisResult
+from leaselens.analysis.schema import AnalysisProgress, AnalysisResult
 from leaselens.api.dependencies import (
     AnalysisRunnerDep,
     AnalysisServiceDep,
     DocumentServiceDep,
     EmbeddingServiceDep,
+    QuestionHistoryDep,
     QuestionServiceDep,
     SearchServiceDep,
     SettingsDep,
 )
+from leaselens.api.sse import Frame, event_stream
 from leaselens.api.uploads import read_upload, safe_display_name
 from leaselens.core.config import Settings
-from leaselens.db.models import Chunk, Document, LeaseAnalysis, Page
+from leaselens.db.models import Chunk, Document, LeaseAnalysis, Page, QuestionRecord
 from leaselens.ingestion.models import ChunkKind, ExtractedDocument
 from leaselens.ingestion.validation import UploadLimits
+from leaselens.qa.grounding import GroundedStatement
 from leaselens.qa.prompts import QA_PROMPT_VERSION
+from leaselens.qa.rewrite import Exchange
+from leaselens.qa.sources import ChunkLike
 from leaselens.schemas.analysis import AnalysisResponse
 from leaselens.schemas.documents import (
     ChunkList,
@@ -42,15 +50,27 @@ from leaselens.schemas.documents import (
 from leaselens.schemas.errors import ErrorResponse
 from leaselens.schemas.questions import (
     CitationResponse,
+    FeedbackRequest,
+    QuestionHistoryResponse,
     QuestionRequest,
     QuestionResponse,
+    SavedQuestion,
     StatementResponse,
     UsageResponse,
 )
 from leaselens.schemas.search import SearchHitResponse, SearchRequest, SearchResponse
 from leaselens.services import document_service
 from leaselens.services.embedding_service import EmbeddingStatus
-from leaselens.services.question_service import QuestionAnswer
+from leaselens.services.question_service import (
+    Answered,
+    QuestionAnswer,
+    QuestionEvent,
+    Reading,
+    Rewritten,
+    StatementReady,
+    StatusKnown,
+    Understanding,
+)
 from leaselens.services.search_service import SearchResult
 
 router = APIRouter(prefix="/documents", tags=["documents"])
@@ -209,12 +229,115 @@ def search_document(
     summary="Ask a question about the lease; the answer cites the lease's sentences",
 )
 def ask_question(
-    document_id: uuid.UUID, request: QuestionRequest, service: QuestionServiceDep
+    document_id: uuid.UUID,
+    request: QuestionRequest,
+    service: QuestionServiceDep,
+    history: QuestionHistoryDep,
 ) -> QuestionResponse:
     """Answered by a local language model from the most relevant parts of the lease. Every
     citation's text is the lease's own text, looked up by sentence ID; statements about the lease
     without a valid citation are marked unverified."""
-    return _to_question_response(service.ask(document_id, request.question))
+    response = _to_question_response(service.ask(document_id, request.question, _previous(request)))
+    history.record(document_id, request.question, response.model_dump(mode="json"))
+    return response
+
+
+@router.post(
+    "/{document_id}/questions/stream",
+    response_class=StreamingResponse,
+    responses={
+        200: {
+            "content": {"text/event-stream": {}},
+            "description": "Server-Sent Events, in order: for a follow-up, `stage` "
+            "{stage: understanding} and, if the question was rewritten, `rewritten` "
+            "{question}; `stage` {stage: reading, pages, context}; "
+            "`status` {status}; `statement` (a StatementResponse, citations checked), repeated; "
+            "then `done` (a SavedQuestion: the saved entry; its `answer` is what POST "
+            ".../questions returns). On failure "
+            "after the stream started: `error` {code, message}. Closing the connection stops "
+            "the model; a stopped answer is not saved.",
+        },
+        **_NOT_FOUND,
+        **_LLM_ERRORS,
+    },
+    summary="Ask a question and receive the answer as it is written",
+)
+def ask_question_stream(
+    document_id: uuid.UUID,
+    request: QuestionRequest,
+    service: QuestionServiceDep,
+    history: QuestionHistoryDep,
+) -> StreamingResponse:
+    """The same answer as POST .../questions, statement by statement. A statement is sent only
+    once it is complete and its citations have been checked. The finished answer is saved to the
+    history, as with POST .../questions."""
+    stop = threading.Event()
+    events = service.ask_stream(
+        document_id, request.question, previous=_previous(request), stop=stop.is_set
+    )
+
+    def encode(event: QuestionEvent) -> Frame:
+        match event:
+            case Understanding():
+                return "stage", {"stage": "understanding"}
+            case Rewritten(question=question):
+                return "rewritten", {"question": question}
+            case Reading(pages=pages, context=context):
+                return "stage", {"stage": "reading", "pages": pages, "context": context}
+            case StatusKnown(status=answer_status):
+                return "status", {"status": answer_status.value}
+            case StatementReady(statement=statement, chunks=chunks):
+                return "statement", _statement(statement, chunks).model_dump(mode="json")
+            case Answered(answer=answer):
+                response = _to_question_response(answer).model_dump(mode="json")
+                record = history.record(document_id, request.question, response)
+                return "done", _saved(record).model_dump(mode="json")
+
+    return StreamingResponse(
+        event_stream(events, encode, stop),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@router.get(
+    "/{document_id}/questions",
+    response_model=QuestionHistoryResponse,
+    responses=_NOT_FOUND,
+    summary="Questions asked about the lease, with their answers (oldest first)",
+)
+def list_questions(document_id: uuid.UUID, history: QuestionHistoryDep) -> QuestionHistoryResponse:
+    return QuestionHistoryResponse(
+        document_id=document_id,
+        items=[_saved(r) for r in history.entries(document_id)],
+    )
+
+
+@router.delete(
+    "/{document_id}/questions",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=_NOT_FOUND,
+    summary="Clear the lease's question history",
+)
+def clear_questions(document_id: uuid.UUID, history: QuestionHistoryDep) -> None:
+    history.clear(document_id)
+
+
+@router.put(
+    "/{document_id}/questions/{question_id}/feedback",
+    response_model=SavedQuestion,
+    responses={404: {"model": ErrorResponse, "description": "No such document or question."}},
+    summary="Rate a saved answer (thumbs up or down, with an optional note)",
+)
+def rate_answer(
+    document_id: uuid.UUID,
+    question_id: uuid.UUID,
+    request: FeedbackRequest,
+    history: QuestionHistoryDep,
+) -> SavedQuestion:
+    """Stored locally with the answer, to find answers worth adding to the evaluation set
+    (``python -m leaselens.evals feedback export``). A note is kept only with a thumbs-down."""
+    return _saved(history.rate(document_id, question_id, request.feedback, request.note))
 
 
 @router.post(
@@ -392,34 +515,53 @@ def _to_search_response(result: SearchResult) -> SearchResponse:
     )
 
 
+def _previous(request: QuestionRequest) -> list[Exchange]:
+    return [Exchange(question=e.question, answer=e.answer) for e in request.previous]
+
+
+def _saved(record: QuestionRecord) -> SavedQuestion:
+    return SavedQuestion(
+        id=record.id,
+        question=record.question,
+        answer=QuestionResponse.model_validate(record.answer),
+        asked_at=record.created_at,
+        feedback=record.feedback,  # type: ignore[arg-type]  # constrained by a CHECK constraint
+        feedback_note=record.feedback_note,
+    )
+
+
+def _statement(
+    statement: GroundedStatement, chunks: Mapping[uuid.UUID, ChunkLike]
+) -> StatementResponse:
+    return StatementResponse(
+        text=statement.text,
+        kind=statement.kind,
+        verified=statement.verified,
+        citations=[
+            CitationResponse(
+                sentence_id=sentence.id,
+                text=sentence.text,
+                chunk_index=chunks[sentence.chunk_id].chunk_index,
+                section_number=chunks[sentence.chunk_id].section_number,
+                section_title=chunks[sentence.chunk_id].section_title,
+                page_start=sentence.start.page,
+                start_offset=sentence.start.offset,
+                page_end=sentence.end.page,
+                end_offset=sentence.end.offset,
+            )
+            for sentence in statement.citations
+        ],
+    )
+
+
 def _to_question_response(result: QuestionAnswer) -> QuestionResponse:
     chunks = {source.chunk.id: source.chunk for source in result.sources}
     return QuestionResponse(
         document_id=result.document_id,
+        asked_as=result.asked_as,
         status=result.answer.status,
         grounded=result.answer.grounded,
-        statements=[
-            StatementResponse(
-                text=statement.text,
-                kind=statement.kind,
-                verified=statement.verified,
-                citations=[
-                    CitationResponse(
-                        sentence_id=sentence.id,
-                        text=sentence.text,
-                        chunk_index=chunks[sentence.chunk_id].chunk_index,
-                        section_number=chunks[sentence.chunk_id].section_number,
-                        section_title=chunks[sentence.chunk_id].section_title,
-                        page_start=sentence.start.page,
-                        start_offset=sentence.start.offset,
-                        page_end=sentence.end.page,
-                        end_offset=sentence.end.offset,
-                    )
-                    for sentence in statement.citations
-                ],
-            )
-            for statement in result.answer.statements
-        ],
+        statements=[_statement(statement, chunks) for statement in result.answer.statements],
         notices=list(result.notices),
         model=result.model,
         prompt_version=QA_PROMPT_VERSION,
@@ -443,6 +585,7 @@ def _to_analysis_response(analysis: LeaseAnalysis) -> AnalysisResponse:
         prompt_version=analysis.prompt_version,
         started_at=analysis.started_at,
         completed_at=analysis.completed_at,
+        progress=AnalysisProgress.model_validate(analysis.progress) if analysis.progress else None,
         error=analysis.error,
         result=AnalysisResult.model_validate(analysis.result) if analysis.result else None,
     )

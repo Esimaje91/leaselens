@@ -1,0 +1,285 @@
+# LeaseLens follow-up question set: two-turn conversations.
+#
+# Each case is a first question (answered normally) and a follow-up that only makes sense with the
+# first one ("When do I get it back?"). The harness asks the first question, then asks the follow-up
+# with the first exchange as context, and scores the FOLLOW-UP with the Q&A rules (qa_scores):
+#   lease      key into [leases] of qa.toml
+#   first      the opening question (stands on its own)
+#   followup   as a renter would type it next
+#   intended   what the follow-up means, for a reader; not used in scoring
+#   type       answerable | partially | absent (of the follow-up; see qa.toml)
+#   gold       clause numbers that answer the follow-up (empty for absent)
+#   split      dev | test
+#   author     assistant (drafted from the lease text, reviewed by the owner) | user
+#
+# Gold labels were taken from the lease text, not from system output. "absent" follow-ups were
+# checked by word search of the whole lease. Change the version when a case changes.
+
+version = "followups-2026-12-12"
+
+# --- FTC sample rental agreement -----------------------------------------------------------------
+[[cases]]
+id = "fu-ftc-01"
+lease = "ftc"
+first = "How much is the rent?"
+followup = "And what happens if I pay it late?"
+intended = "What happens if I pay the rent late?"
+type = "answerable"
+gold = ["5"]
+split = "dev"
+author = "assistant"
+
+[[cases]]
+id = "fu-ftc-02"
+lease = "ftc"
+first = "How much is the security deposit?"
+followup = "When do I get it back?"
+intended = "When will I get my security deposit back?"
+type = "answerable"
+gold = ["7"]
+split = "dev"
+author = "assistant"
+
+[[cases]]
+id = "fu-ftc-03"
+lease = "ftc"
+first = "Can I have a dog?"
+followup = "Is there an extra charge for that?"
+intended = "Is there an extra charge for having a pet?"
+type = "answerable"
+gold = ["13"]
+split = "test"
+author = "assistant"
+
+[[cases]]
+id = "fu-ftc-04"
+lease = "ftc"
+first = "Who pays for electricity?"
+followup = "What about water?"
+intended = "Who pays for water?"
+type = "answerable"
+gold = ["11"]
+split = "dev"
+author = "assistant"
+
+[[cases]]
+id = "fu-ftc-05"
+lease = "ftc"
+first = "How many cars can I keep at the property?"
+followup = "Can I park a boat there too?"
+intended = "Can I park a boat at the property?"
+type = "answerable"
+gold = ["10"]
+split = "test"
+author = "assistant"
+
+[[cases]]
+id = "fu-ftc-06"
+lease = "ftc"
+first = "When does the lease end?"
+followup = "What happens after that?"
+intended = "What happens when the lease term ends?"
+type = "answerable"
+gold = ["1"]
+split = "test"
+author = "assistant"
+
+[[cases]]
+id = "fu-ftc-07"
+lease = "ftc"
+first = "Is there a cleaning fee?"
+followup = "How much is it?"
+intended = "How much is the cleaning fee?"
+type = "answerable"
+gold = ["8"]
+split = "dev"
+author = "assistant"
+
+[[cases]]
+id = "fu-ftc-08"
+lease = "ftc"
+first = "How much is the rent?"
+followup = "Can it go up after the first year?"
+intended = "Can the rent be increased after the first year?"
+type = "absent"
+gold = []
+split = "dev"
+author = "assistant"
+
+# --- HUD model lease for subsidized programs ----------------------------------------------------
+[[cases]]
+id = "fu-hud-01"
+lease = "hud"
+first = "How much notice do I have to give before moving out?"
+followup = "Does it have to be in writing?"
+intended = "Does my notice of moving out have to be in writing?"
+type = "answerable"
+gold = ["31"]
+split = "dev"
+author = "assistant"
+
+[[cases]]
+id = "fu-hud-02"
+lease = "hud"
+first = "Is there a late fee?"
+followup = "And how much more after the fifth day?"
+intended = "How much is the late fee after the fifth day?"
+type = "answerable"
+gold = ["13"]
+split = "test"
+author = "assistant"
+
+[[cases]]
+id = "fu-hud-03"
+lease = "hud"
+first = "Can I change the locks?"
+followup = "What if I lose a key before I move out?"
+intended = "What happens if I don't return a key when I move out?"
+type = "answerable"
+gold = ["18"]
+split = "dev"
+author = "assistant"
+
+[[cases]]
+id = "fu-hud-04"
+lease = "hud"
+first = "When can the landlord come into my unit?"
+followup = "Do they have to tell me first?"
+intended = "Does the landlord have to give notice before entering my unit?"
+type = "answerable"
+gold = ["24"]
+split = "test"
+author = "assistant"
+
+[[cases]]
+id = "fu-hud-05"
+lease = "hud"
+first = "Who fixes broken appliances?"
+followup = "And what am I responsible for?"
+intended = "What maintenance is the tenant responsible for?"
+type = "answerable"
+gold = ["19"]
+split = "dev"
+author = "assistant"
+
+[[cases]]
+id = "fu-hud-06"
+lease = "hud"
+first = "Who pays if my guest damages something?"
+followup = "How long do I have to pay it?"
+intended = "How long do I have to pay for repairs of damage?"
+type = "answerable"
+gold = ["21"]
+split = "test"
+author = "assistant"
+
+[[cases]]
+id = "fu-hud-07"
+lease = "hud"
+first = "Does my security deposit earn interest?"
+followup = "Can it be used for my last month's rent?"
+intended = "Can the security deposit be used for the last month's rent?"
+type = "answerable"
+gold = ["7"]
+split = "test"
+author = "assistant"
+
+[[cases]]
+id = "fu-hud-08"
+lease = "hud"
+first = "Is there a late fee?"
+followup = "Can I pay by credit card instead?"
+intended = "Can I pay the rent by credit card?"
+type = "absent"
+gold = []
+split = "test"
+author = "assistant"
+
+# --- Georgia 811 PRA demonstration lease ---------------------------------------------------------
+[[cases]]
+id = "fu-ga-01"
+lease = "georgia"
+first = "Where do I pay the rent?"
+followup = "By what day?"
+intended = "By what day is the rent due?"
+type = "answerable"
+gold = ["5"]
+split = "dev"
+author = "assistant"
+
+[[cases]]
+id = "fu-ga-02"
+lease = "georgia"
+first = "How much is the security deposit?"
+followup = "Will I get it back when I leave?"
+intended = "Will the security deposit be refunded when I move out?"
+type = "answerable"
+gold = ["6"]
+split = "test"
+author = "assistant"
+
+[[cases]]
+id = "fu-ga-03"
+lease = "georgia"
+first = "Can I sublet the apartment?"
+followup = "What about taking in a lodger?"
+intended = "Can I take in a lodger?"
+type = "answerable"
+gold = ["11"]
+split = "dev"
+author = "assistant"
+
+[[cases]]
+id = "fu-ga-04"
+lease = "georgia"
+first = "Who pays for damage I cause?"
+followup = "What if I don't fix it myself?"
+intended = "What happens if I don't repair damage I caused?"
+type = "answerable"
+gold = ["13"]
+split = "test"
+author = "assistant"
+
+[[cases]]
+id = "fu-ga-05"
+lease = "georgia"
+first = "How do I end the lease?"
+followup = "How much notice is that?"
+intended = "How much notice must I give to end the lease?"
+type = "answerable"
+gold = ["8"]
+split = "dev"
+author = "assistant"
+
+[[cases]]
+id = "fu-ga-06"
+lease = "georgia"
+first = "Can I put up a sign outside?"
+followup = "Do I have to take it down when I leave?"
+intended = "Must I remove signs or fixtures when the lease ends?"
+type = "answerable"
+gold = ["19"]
+split = "test"
+author = "assistant"
+
+[[cases]]
+id = "fu-ga-07"
+lease = "georgia"
+first = "What condition do I have to leave the unit in?"
+followup = "Does normal wear and tear count against me?"
+intended = "Is normal wear and tear excepted when I return the unit?"
+type = "answerable"
+gold = ["16", "6"]
+split = "test"
+author = "assistant"
+
+[[cases]]
+id = "fu-ga-08"
+lease = "georgia"
+first = "Where do I pay the rent?"
+followup = "Can I pay it online?"
+intended = "Can I pay the rent online?"
+type = "absent"
+gold = []
+split = "dev"
+author = "assistant"

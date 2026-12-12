@@ -22,6 +22,8 @@
   --color-accent: #0f5f73; /* the one primary action; white on it 7.2:1 */
   --color-accent-strong: #0b4b5b;
   --color-accent-soft: #e3f0f3;
+  --color-on-accent: #ffffff; /* text on accent buttons */
+  --color-pdf-backdrop: #e3e9ee; /* behind the PDF pages */
   --color-danger: #a4262c;
   --color-danger-soft: #fbecec;
   --color-stated: #1c6b47;
@@ -36,6 +38,36 @@
 
   --radius-sm: 6px;
   --radius-md: 10px;
+}
+
+/*
+ * Dark theme: its own colours, not an inversion. Raised surfaces are lighter than the page, the
+ * accent is lightened for dark grounds, and the PDF pages themselves stay as printed. Every pair
+ * was calculated against WCAG 2.2 AA (ratios in docs/adr/0014-answering-experience.md). The
+ * theme attribute is set before first paint by a script in index.html.
+ */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-bg: #0e171e;
+  --color-surface: #15212a;
+  --color-ink: #e4ecf1; /* 13.7:1 on surface */
+  --color-muted: #9fb0bd; /* 7.3:1 on surface */
+  --color-line: #2b3a46;
+  --color-field: #71889a; /* 4.4:1 on surface */
+  --color-accent: #62bdd3; /* 7.6:1 on surface */
+  --color-accent-strong: #8dd2e2;
+  --color-accent-soft: #16353e;
+  --color-on-accent: #071419; /* 8.7:1 on accent */
+  --color-danger: #ff9196; /* 7.6:1 on surface */
+  --color-danger-soft: #3b1d21;
+  --color-stated: #74d3a4;
+  --color-stated-soft: #15302a;
+  --color-blank: #94bdf2;
+  --color-blank-soft: #18283d;
+  --color-unclear: #c7aef6;
+  --color-unclear-soft: #28203d;
+  --color-absent-soft: #22303a;
+  --color-pdf-backdrop: #1c2a34;
 }
 
 @layer base {
@@ -79,4 +111,15 @@
       scroll-behavior: auto !important;
     }
   }
+}
+
+/* A statement arriving in a streamed answer: a short fade and rise (removed for reduced motion). */
+@keyframes statement-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.statement-in {
+  animation: statement-in 200ms ease-out;
 }
